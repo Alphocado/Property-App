@@ -28,6 +28,30 @@ class Property(db.Model):
             'attributes': {attr.attribute_type.name: attr.value for attr in self.attributes}
         }
 
+    @property
+    def photos_list(self):
+        """Get photos as Python list"""
+        if self.photos:
+            try:
+                return json.loads(self.photos)
+            except:
+                return []
+        return []
+    
+    # Update to_dict method
+    def to_dict(self):
+        """Convert property to dictionary for easy JSON serialization"""
+        return {
+            'id': self.id,
+            'name': self.name,
+            'location': self.location,
+            'price': self.price,
+            'description': self.description,
+            'photos': self.photos_list,  # Use photos_list property
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'attributes': {attr.attribute_type.name: attr.value for attr in self.attributes}
+        }
+
 class AttributeType(db.Model):
     """Tipe atribut yang bisa ditambahkan dinamis"""
     id = db.Column(db.Integer, primary_key=True)

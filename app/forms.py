@@ -1,7 +1,8 @@
 # app/forms.py
 from flask_wtf import FlaskForm
-from wtforms import StringField, FloatField, TextAreaField, SelectField, FieldList, FormField
+from wtforms import StringField, FloatField, TextAreaField, SelectField, BooleanField, IntegerField
 from wtforms.validators import DataRequired, Optional
+import json
 
 class PropertyForm(FlaskForm):
     name = StringField('Nama Property', validators=[DataRequired()])
@@ -20,3 +21,32 @@ class AttributeTypeForm(FlaskForm):
                                     ('text', 'Text')],
                            default='select')
     options = StringField('Options (pisahkan dengan koma untuk tipe select)')
+
+# Dynamic form helper
+def create_dynamic_property_form(attribute_types):
+    """Membuat form dinamis berdasarkan attribute types yang ada"""
+    class DynamicPropertyForm(PropertyForm):
+        pass
+    
+    for attr_type in attribute_types:
+        field_name = f"attr_{attr_type.name}"
+        
+        if attr_type.input_type == 'select':
+            options = json.loads(attr_type.options) if attr_type.options else []
+            choices = [(opt, opt) for opt in options]
+            setattr(DynamicPropertyForm, field_name, 
+                   SelectField(attr_type.display_name, choices=choices, validators=[Optional()]))
+        
+        elif attr_type.input_type == 'checkbox':
+            setattr(DynamicPropertyForm, field_name, 
+                   BooleanField(attr_type.display_name, validators=[Optional()]))
+        
+        elif attr_type.input_type == 'range':
+            setattr(DynamicPropertyForm, field_name, 
+                   IntegerField(attr_type.display_name, validators=[Optional()]))
+        
+        else:  # text
+            setattr(DynamicPropertyForm, field_name, 
+                   StringField(attr_type.display_name, validators=[Optional()]))
+    
+    return DynamicPropertyForm

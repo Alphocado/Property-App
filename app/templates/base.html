@@ -4,7 +4,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Property AI Makassar</title>
+    <title>{% block title %}Property AI Makassar{% endblock %}</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -13,10 +13,14 @@
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.1/font/bootstrap-icons.css"
     />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@sweetalert2/theme-bootstrap-4/bootstrap-4.css"
+    />
     <style>
       body {
         padding-top: 20px;
-        padding-bottom: 20px;
+        padding-bottom: 50px;
         background-color: #f8f9fa;
       }
       .navbar {
@@ -26,53 +30,142 @@
       .property-card {
         transition: transform 0.2s;
         margin-bottom: 20px;
+        cursor: pointer;
       }
       .property-card:hover {
         transform: translateY(-5px);
         box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+      .action-buttons {
+        margin-top: 15px;
+      }
+      .bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: white;
+        border-top: 1px solid #dee2e6;
+        padding: 10px 0;
+        z-index: 1000;
+      }
+      .bottom-nav .btn {
+        margin: 0 5px;
+      }
+      .form-container {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      .attribute-badge {
+        font-size: 0.8rem;
+        margin-right: 5px;
+        margin-bottom: 5px;
       }
     </style>
   </head>
   <body>
     <nav class="navbar navbar-expand-lg navbar-light bg-white">
       <div class="container">
-        <a class="navbar-brand fw-bold" href="/">
-          <i class="bi bi-house"></i> Property AI Makassar
+        <a class="navbar-brand fw-bold" href="{{ url_for('main.index') }}">
+          <i class="bi bi-house"></i> Property AI
         </a>
-        <button
-          class="navbar-toggler"
-          type="button"
-          data-bs-toggle="collapse"
-          data-bs-target="#navbarNav"
-        >
-          <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="navbarNav">
-          <ul class="navbar-nav ms-auto">
-            <li class="nav-item">
-              <a class="nav-link" href="/"
-                ><i class="bi bi-list"></i> List Rumah</a
-              >
-            </li>
-            <li class="nav-item">
-              <a class="nav-link" href="#"
-                ><i class="bi bi-plus-circle"></i> Tambah Rumah</a
-              >
-            </li>
-            <li class="nav-item">
-              <a class="nav-link" href="#"
-                ><i class="bi bi-filter"></i> Filter Dinamis</a
-              >
-            </li>
-          </ul>
+        <div class="d-flex">
+          <a
+            href="{{ url_for('main.manage_attribute_types') }}"
+            class="btn btn-outline-primary btn-sm me-2"
+          >
+            <i class="bi bi-tags"></i> Filter
+          </a>
+          <a
+            href="{{ url_for('main.add_property') }}"
+            class="btn btn-primary btn-sm"
+          >
+            <i class="bi bi-plus-circle"></i> Tambah
+          </a>
         </div>
       </div>
     </nav>
 
-    <div class="container">{% block content %}{% endblock %}</div>
+    <div class="container">
+      {% with messages = get_flashed_messages(with_categories=true) %} {% if
+      messages %} {% for category, message in messages %}
+      <div
+        class="alert alert-{{ category }} alert-dismissible fade show"
+        role="alert"
+      >
+        {{ message }}
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="alert"
+        ></button>
+      </div>
+      {% endfor %} {% endif %} {% endwith %} {% block content %}{% endblock %}
+    </div>
+
+    <!-- Bottom Navigation for Mobile -->
+    <div class="bottom-nav d-lg-none">
+      <div class="container d-flex justify-content-center">
+        <a href="{{ url_for('main.index') }}" class="btn btn-outline-primary">
+          <i class="bi bi-house"></i>
+        </a>
+        <a
+          href="{{ url_for('main.list_properties') }}"
+          class="btn btn-outline-primary"
+        >
+          <i class="bi bi-list"></i>
+        </a>
+        <a href="{{ url_for('main.add_property') }}" class="btn btn-primary">
+          <i class="bi bi-plus-circle"></i>
+        </a>
+        <a
+          href="{{ url_for('main.search_property') }}"
+          class="btn btn-outline-primary"
+        >
+          <i class="bi bi-search"></i>
+        </a>
+        <a
+          href="{{ url_for('main.manage_attribute_types') }}"
+          class="btn btn-outline-primary"
+        >
+          <i class="bi bi-filter"></i>
+        </a>
+      </div>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.js"></script>
+    <script>
+      // Confirm delete function
+      function confirmDelete(id, name) {
+        Swal.fire({
+          title: "Hapus Property?",
+          text: `Apakah Anda yakin ingin menghapus "${name}"?`,
+          icon: "warning",
+          showCancelButton: true,
+          confirmButtonColor: "#d33",
+          cancelButtonColor: "#3085d6",
+          confirmButtonText: "Ya, Hapus!",
+          cancelButtonText: "Batal",
+        }).then((result) => {
+          if (result.isConfirmed) {
+            window.location.href = `/properties/${id}/delete`;
+          }
+        });
+      }
+
+      // Format price
+      function formatPrice(price) {
+        return new Intl.NumberFormat("id-ID", {
+          style: "currency",
+          currency: "IDR",
+          maximumFractionDigits: 0,
+        }).format(price);
+      }
+    </script>
     {% block scripts %}{% endblock %}
   </body>
 </html>

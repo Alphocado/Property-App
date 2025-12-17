@@ -1,0 +1,93 @@
+<!-- app/templates/properties/list.html -->
+{% extends "base.html" %} {% block title %}Daftar Property - Property AI
+Makassar{% endblock %} {% block content %}
+<div class="row mb-4">
+  <div class="col-md-6">
+    <h3><i class="bi bi-houses"></i> Daftar Property</h3>
+    <p class="text-muted">Total: {{ properties|length }} property</p>
+  </div>
+  <div class="col-md-6 text-end">
+    <a href="{{ url_for('main.add_property') }}" class="btn btn-primary">
+      <i class="bi bi-plus-circle"></i> Tambah Property Baru
+    </a>
+  </div>
+</div>
+
+{% if properties %}
+<div class="row">
+  {% for property in properties %}
+  <div class="col-md-6 col-lg-4">
+    <div
+      class="card property-card"
+      onclick="window.location='{{ url_for('main.property_detail', id=property.id) }}'"
+    >
+      {% set property_photos = get_photos_list(property.photos) %} {% if
+      property_photos and property_photos|length > 0 %}
+      <img
+        src="{{ property_photos[0] if property_photos[0] else 'https://via.placeholder.com/300x200/CCCCCC/000000?text=No+Image' }}"
+        class="card-img-top"
+        style="height: 200px; object-fit: cover"
+      />
+      {% else %}
+      <img
+        src="https://via.placeholder.com/300x200/CCCCCC/000000?text=No+Image"
+        class="card-img-top"
+        style="height: 200px; object-fit: cover"
+      />
+      {% endif %}
+
+      <div class="card-body">
+        <h5 class="card-title">{{ property.name }}</h5>
+        <p class="card-text">
+          <i class="bi bi-geo-alt"></i> {{ property.location }}<br />
+          <i class="bi bi-cash"></i> {{ "Rp {:,.0f}".format(property.price) }}
+        </p>
+
+        <div class="mb-2">
+          {% for attr in property.attributes %}
+          <span class="badge bg-secondary attribute-badge">
+            {{ attr.attribute_type.display_name }}: {{ attr.value }}
+          </span>
+          {% endfor %}
+        </div>
+
+        <div class="action-buttons">
+          <a
+            href="{{ url_for('main.property_detail', id=property.id) }}"
+            class="btn btn-sm btn-outline-primary"
+          >
+            <i class="bi bi-eye"></i> Detail
+          </a>
+          <a
+            href="{{ url_for('main.edit_property', id=property.id) }}"
+            class="btn btn-sm btn-outline-warning"
+          >
+            <i class="bi bi-pencil"></i> Edit
+          </a>
+          <button
+            onclick="event.stopPropagation(); confirmDelete({{ property.id }}, '{{ property.name }}')"
+            class="btn btn-sm btn-outline-danger"
+          >
+            <i class="bi bi-trash"></i> Hapus
+          </button>
+        </div>
+      </div>
+      <div class="card-footer text-muted">
+        <small
+          >Ditambahkan: {{ property.created_at.strftime('%d/%m/%Y') }}</small
+        >
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-5">
+  <i class="bi bi-houses" style="font-size: 4rem; color: #dee2e6"></i>
+  <h4 class="mt-3">Belum ada property</h4>
+  <p class="text-muted">Tambahkan property pertama Anda untuk mulai</p>
+  <a href="{{ url_for('main.add_property') }}" class="btn btn-primary btn-lg">
+    <i class="bi bi-plus-circle"></i> Tambah Property Pertama
+  </a>
+</div>
+{% endif %} {% endblock %}

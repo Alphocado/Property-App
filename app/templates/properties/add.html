@@ -1,0 +1,135 @@
+<!-- app/templates/properties/add.html -->
+{% extends "base.html" %} {% block title %}Tambah Property - Property AI
+Makassar{% endblock %} {% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="form-container">
+      <h3><i class="bi bi-plus-circle"></i> Tambah Property Baru</h3>
+      <p class="text-muted">Isi detail property di bawah ini</p>
+
+      <form method="POST" enctype="multipart/form-data">
+        {{ form.hidden_tag() }}
+
+        <div class="row">
+          <div class="col-md-6">
+            <div class="mb-3">
+              {{ form.name.label(class="form-label") }} {{
+              form.name(class="form-control", placeholder="Contoh: Rumah Mewah
+              di Panakkukang") }} {% if form.name.errors %}
+              <div class="text-danger">{{ form.name.errors[0] }}</div>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="mb-3">
+              {{ form.location.label(class="form-label") }} {{
+              form.location(class="form-control", placeholder="Contoh:
+              Panakkukang, Makassar") }} {% if form.location.errors %}
+              <div class="text-danger">{{ form.location.errors[0] }}</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          {{ form.price.label(class="form-label") }}
+          <div class="input-group">
+            <span class="input-group-text">Rp</span>
+            {{ form.price(class="form-control", placeholder="Contoh:
+            1500000000") }}
+          </div>
+          {% if form.price.errors %}
+          <div class="text-danger">{{ form.price.errors[0] }}</div>
+          {% endif %}
+        </div>
+
+        <div class="mb-3">
+          {{ form.description.label(class="form-label") }} {{
+          form.description(class="form-control", rows="3",
+          placeholder="Deskripsi property...") }}
+        </div>
+
+        <div class="mb-3">
+          {{ form.photos.label(class="form-label") }} {{
+          form.photos(class="form-control",
+          placeholder="https://example.com/foto1.jpg,
+          https://example.com/foto2.jpg") }}
+          <small class="text-muted">Pisahkan URL foto dengan koma</small>
+        </div>
+
+        <!-- Dynamic Attributes Section -->
+        {% if attribute_types %}
+        <div class="card mt-4">
+          <div class="card-header bg-light">
+            <h5 class="mb-0"><i class="bi bi-tags"></i> Atribut Tambahan</h5>
+          </div>
+          <div class="card-body">
+            {% for attr_type in attribute_types %}
+            <div class="mb-3">
+              <label class="form-label">{{ attr_type.display_name }}</label>
+
+              {% if attr_type.input_type == 'select' %}
+              <select name="attr_{{ attr_type.name }}" class="form-select">
+                <option value="">Pilih...</option>
+                {% for option in attr_type.get_options_list() %}
+                <option value="{{ option }}">{{ option }}</option>
+                {% endfor %}
+              </select>
+
+              {% elif attr_type.input_type == 'checkbox' %}
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  name="attr_{{ attr_type.name }}"
+                  id="attr_{{ attr_type.name }}"
+                />
+                <label class="form-check-label" for="attr_{{ attr_type.name }}">
+                  Ya
+                </label>
+              </div>
+
+              {% elif attr_type.input_type == 'range' %}
+              <input
+                type="range"
+                name="attr_{{ attr_type.name }}"
+                class="form-range"
+                min="0"
+                max="10"
+              />
+              <div class="d-flex justify-content-between">
+                <small>0</small>
+                <small>10</small>
+              </div>
+
+              {% else %}
+              <input
+                type="text"
+                name="attr_{{ attr_type.name }}"
+                class="form-control"
+                placeholder="Masukkan nilai..."
+              />
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="mt-4">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-save"></i> Simpan Property
+          </button>
+          <a
+            href="{{ url_for('main.list_properties') }}"
+            class="btn btn-outline-secondary"
+          >
+            <i class="bi bi-x-circle"></i> Batal
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

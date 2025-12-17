@@ -1,14 +1,31 @@
 # app/routes.py
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, json
 from . import db
 from .models import Property, AttributeType, PropertyAttribute
-import json
+from .forms import PropertyForm, AttributeTypeForm, create_dynamic_property_form
+import json as json_module
 
 bp = Blueprint('main', __name__)
 
 @bp.route('/')
 def index():
-    return render_template('index.html')
+    """Home page dengan dashboard"""
+    properties_count = Property.query.count()
+    attribute_types_count = AttributeType.query.count()
+    
+    # Get recent properties
+    recent_properties = Property.query.order_by(Property.created_at.desc()).limit(5).all()
+    
+    return render_template('index.html', 
+                         properties_count=properties_count,
+                         attribute_types_count=attribute_types_count,
+                         recent_properties=recent_properties)
+
+@bp.route('/properties')
+def list_properties():
+    """List semua property"""
+    properties = Property.query.order_by(Property.created_at.desc()).all()
+    return render_template('properties/list.html', properties=properties)
 
 @bp.route('/api/properties', methods=['GET'])
 def get_properties():
@@ -181,3 +198,294 @@ def seed_data():
     db.session.commit()
     
     return jsonify({'message': 'Sample data added successfully!'})
+  
+
+@bp.route('/properties/add', methods=['GET', 'POST'])
+def add_property():
+    """Tambah property baru"""
+    attribute_types = AttributeType.query.all()
+    
+    # Create dynamic form based on attribute types
+    DynamicForm = create_dynamic_property_form(attribute_types)
+    form = DynamicForm()
+    
+    if form.validate_on_submit():
+        try:
+            # Handle photo URLs
+            photos_str = form.photos.data or ''
+            photos_list = [url.strip() for url in photos_str.split(',') if url.strip()]
+            
+            # Create new property
+            new_property = Property(
+                name=form.name.data,
+                location=form.location.data,
+                price=float(form.price.data),
+                description=form.description.data,
+                photos=json_module.dumps(photos_list)
+            )
+            
+            db.session.add(new_property)
+            db.session.commit()
+            
+            # Save dynamic attributes
+            for attr_type in attribute_types:
+                field_name = f"attr_{attr_type.name}"
+                if hasattr(form, field_name):
+                    field = getattr(form, field_name)
+                    
+                    if attr_type.input_type == 'checkbox':
+                        value = 'true' if field.data else 'false'
+                    else:
+                        value = str(field.data) if field.data else ''
+                    
+                    if value:
+                        prop_attr = PropertyAttribute(
+                            property_id=new_property.id,
+                            attribute_type_id=attr_type.id,
+                            value=value
+                        )
+                        db.session.add(prop_attr)
+            
+            db.session.commit()
+            flash('Property berhasil ditambahkan!', 'success')
+            return redirect(url_for('main.property_detail', id=new_property.id))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error: {str(e)}', 'danger')
+    
+    return render_template('properties/add.html', form=form, attribute_types=attribute_types)
+
+@bp.route('/properties/<int:id>')
+def property_detail(id):
+    """Detail property"""
+    property = Property.query.get_or_404(id)
+    
+    # Convert photos from JSON string to list for template
+    photos_list = []
+    if property.photos:
+        try:
+            photos_list = json_module.loads(property.photos)
+        except:
+            photos_list = []
+    
+    return render_template('properties/detail.html', 
+                         property=property, 
+                         photos_list=photos_list)
+
+@bp.route('/properties/<int:id>/edit', methods=['GET', 'POST'])
+def edit_property(id):
+    """Edit property"""
+    property = Property.query.get_or_404(id)
+    attribute_types = AttributeType.query.all()
+    
+    # Get existing attribute values
+    existing_attrs = {}
+    for attr in property.attributes:
+        existing_attrs[attr.attribute_type.name] = attr.value
+    
+    # Get photos as string for form
+    photos_str = ""
+    if property.photos:
+        try:
+            photos_list = json_module.loads(property.photos)
+            photos_str = ", ".join(photos_list)
+        except:
+            photos_str = property.photos
+    
+    # Create dynamic form based on attribute types
+    DynamicForm = create_dynamic_property_form(attribute_types)
+    
+    if request.method == 'GET':
+        # Pre-populate form with current data
+        form = DynamicForm(
+            name=property.name,
+            location=property.location,
+            price=property.price,
+            description=property.description or "",
+            photos=photos_str
+        )
+        
+        # Set existing attribute values
+        for attr_type in attribute_types:
+            field_name = f"attr_{attr_type.name}"
+            if hasattr(form, field_name) and attr_type.name in existing_attrs:
+                field = getattr(form, field_name)
+                
+                if attr_type.input_type == 'checkbox':
+                    field.data = existing_attrs[attr_type.name] == 'true'
+                elif attr_type.input_type == 'range':
+                    try:
+                        field.data = int(existing_attrs[attr_type.name])
+                    except:
+                        field.data = 5
+                else:
+                    field.data = existing_attrs[attr_type.name]
+    else:
+        form = DynamicForm()
+    
+    if form.validate_on_submit():
+        try:
+            # Update basic property info
+            property.name = form.name.data
+            property.location = form.location.data
+            property.price = float(form.price.data)
+            property.description = form.description.data
+            
+            # Handle photo URLs - store as JSON string
+            photos_str = form.photos.data or ''
+            photos_list = [url.strip() for url in photos_str.split(',') if url.strip()]
+            property.photos = json_module.dumps(photos_list)
+            
+            # Update dynamic attributes
+            for attr_type in attribute_types:
+                field_name = f"attr_{attr_type.name}"
+                if hasattr(form, field_name):
+                    field = getattr(form, field_name)
+                    
+                    if attr_type.input_type == 'checkbox':
+                        value = 'true' if field.data else 'false'
+                    else:
+                        value = str(field.data) if field.data else ''
+                    
+                    # Find existing attribute
+                    prop_attr = PropertyAttribute.query.filter_by(
+                        property_id=property.id,
+                        attribute_type_id=attr_type.id
+                    ).first()
+                    
+                    if value:
+                        if prop_attr:
+                            prop_attr.value = value
+                        else:
+                            prop_attr = PropertyAttribute(
+                                property_id=property.id,
+                                attribute_type_id=attr_type.id,
+                                value=value
+                            )
+                            db.session.add(prop_attr)
+                    elif prop_attr:
+                        db.session.delete(prop_attr)
+            
+            db.session.commit()
+            flash('Property berhasil diperbarui!', 'success')
+            return redirect(url_for('main.property_detail', id=property.id))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error: {str(e)}', 'danger')
+    
+    return render_template('properties/edit.html', 
+                         form=form, 
+                         property=property, 
+                         attribute_types=attribute_types,
+                         existing_attrs=existing_attrs)
+
+
+@bp.route('/properties/<int:id>/delete')
+def delete_property(id):
+    """Hapus property"""
+    try:
+        property = Property.query.get_or_404(id)
+        
+        # Delete associated attributes first
+        PropertyAttribute.query.filter_by(property_id=id).delete()
+        
+        # Delete property
+        db.session.delete(property)
+        db.session.commit()
+        
+        flash('Property berhasil dihapus!', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error: {str(e)}', 'danger')
+    
+    return redirect(url_for('main.list_properties'))
+
+@bp.route('/search')
+def search_property():
+    """Halaman search"""
+    return render_template('properties/search.html')
+
+@bp.route('/attribute-types')
+def manage_attribute_types():
+    """Kelola attribute types"""
+    attribute_types = AttributeType.query.all()
+    return render_template('attributes/manage.html', attribute_types=attribute_types)
+
+# Helper function to load photos as list in all properties
+@bp.context_processor
+def utility_processor():
+    def get_photos_list(photos_json):
+        """Helper untuk template: convert photos JSON to list"""
+        if not photos_json:
+            return []
+        try:
+            return json_module.loads(photos_json)
+        except:
+            return []
+    return dict(get_photos_list=get_photos_list)
+
+
+@bp.route('/attribute-types/add', methods=['POST'])
+def add_attribute_type():
+    """Tambah attribute type baru"""
+    try:
+        name = request.form.get('name', '').strip().lower().replace(' ', '_')
+        display_name = request.form.get('display_name', '').strip()
+        input_type = request.form.get('input_type', 'select')
+        options_str = request.form.get('options', '')
+        
+        # Validate
+        if not name or not display_name:
+            flash('Nama filter harus diisi!', 'danger')
+            return redirect(url_for('main.manage_attribute_types'))
+        
+        # Check if name already exists
+        existing = AttributeType.query.filter_by(name=name).first()
+        if existing:
+            flash(f'Filter "{name}" sudah ada!', 'danger')
+            return redirect(url_for('main.manage_attribute_types'))
+        
+        # Create new attribute type
+        new_attr_type = AttributeType(
+            name=name,
+            display_name=display_name,
+            input_type=input_type
+        )
+        
+        # Set options for select type
+        if input_type == 'select' and options_str:
+            options_list = [opt.strip() for opt in options_str.split(',') if opt.strip()]
+            new_attr_type.set_options_list(options_list)
+        
+        db.session.add(new_attr_type)
+        db.session.commit()
+        
+        flash(f'Filter "{display_name}" berhasil ditambahkan!', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error: {str(e)}', 'danger')
+    
+    return redirect(url_for('main.manage_attribute_types'))
+
+@bp.route('/attribute-types/<int:id>/delete')
+def delete_attribute_type(id):
+    """Hapus attribute type"""
+    try:
+        attr_type = AttributeType.query.get_or_404(id)
+        
+        # Delete associated property attributes first
+        PropertyAttribute.query.filter_by(attribute_type_id=id).delete()
+        
+        # Delete attribute type
+        db.session.delete(attr_type)
+        db.session.commit()
+        
+        flash(f'Filter "{attr_type.display_name}" berhasil dihapus!', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error: {str(e)}', 'danger')
+    
+    return redirect(url_for('main.manage_attribute_types')) 

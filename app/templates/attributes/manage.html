@@ -1,0 +1,243 @@
+<!-- app/templates/attributes/manage.html -->
+{% extends "base.html" %} {% block title %}Kelola Filter - Property AI
+Makassar{% endblock %} {% block content %}
+<div class="row mb-4">
+  <div class="col-md-8">
+    <h3><i class="bi bi-tags"></i> Kelola Filter Pencarian</h3>
+    <p class="text-muted">Tambahkan, edit, atau hapus filter untuk properti</p>
+  </div>
+  <div class="col-md-4 text-end">
+    <button
+      class="btn btn-primary"
+      data-bs-toggle="modal"
+      data-bs-target="#addAttributeModal"
+    >
+      <i class="bi bi-plus-circle"></i> Tambah Filter Baru
+    </button>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-8">
+    {% if attribute_types %}
+    <div class="card">
+      <div class="card-body">
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead>
+              <tr>
+                <th>Nama Filter</th>
+                <th>Tipe Input</th>
+                <th>Options</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for attr_type in attribute_types %}
+              <tr>
+                <td>
+                  <strong>{{ attr_type.display_name }}</strong><br />
+                  <small class="text-muted">{{ attr_type.name }}</small>
+                </td>
+                <td>
+                  <span class="badge bg-info">
+                    {% if attr_type.input_type == 'select' %} Dropdown {% elif
+                    attr_type.input_type == 'checkbox' %} Checkbox {% elif
+                    attr_type.input_type == 'range' %} Range {% else %} Text {%
+                    endif %}
+                  </span>
+                </td>
+                <td>
+                  {% if attr_type.input_type == 'select' %}
+                  <small>
+                    {% for option in attr_type.get_options_list() %}
+                    <span class="badge bg-secondary">{{ option }}</span>
+                    {% endfor %}
+                  </small>
+                  {% else %}
+                  <small class="text-muted">-</small>
+                  {% endif %}
+                </td>
+                <td>
+                  <button
+                    class="btn btn-sm btn-outline-warning"
+                    onclick="editAttribute({{ attr_type.id }})"
+                  >
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <button
+                    class="btn btn-sm btn-outline-danger"
+                    onclick="confirmDeleteAttribute({{ attr_type.id }}, '{{ attr_type.display_name }}')"
+                  >
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="text-center py-5">
+      <i class="bi bi-tags" style="font-size: 4rem; color: #dee2e6"></i>
+      <h4 class="mt-3">Belum ada filter</h4>
+      <p class="text-muted">Tambahkan filter pertama untuk memulai</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-header bg-light">
+        <h5 class="mb-0"><i class="bi bi-info-circle"></i> Panduan Filter</h5>
+      </div>
+      <div class="card-body">
+        <h6>
+          <i class="bi bi-check-circle text-success"></i> Contoh Filter yang
+          Berguna:
+        </h6>
+        <ul class="small">
+          <li><strong>banjir</strong>: bebas, sedang, rawan</li>
+          <li><strong>suara</strong>: tenang, sedang, berisik</li>
+          <li><strong>lingkungan</strong>: bersih, setengah kotor, kotor</li>
+          <li><strong>keamanan</strong>: aman, cukup, rawan</li>
+          <li><strong>akses_jalan</strong>: mudah, sedang, sulit</li>
+        </ul>
+
+        <hr />
+
+        <h6><i class="bi bi-lightbulb"></i> Tips:</h6>
+        <ul class="small text-muted">
+          <li>Tambahkan filter saat klien minta kriteria baru</li>
+          <li>Gunakan tipe "select" untuk pilihan tetap</li>
+          <li>Filter dapat diedit kapan saja</li>
+          <li>Semua property akan memiliki filter baru</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal untuk tambah filter -->
+<div class="modal fade" id="addAttributeModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('main.add_attribute_type') }}">
+        <div class="modal-header">
+          <h5 class="modal-title">
+            <i class="bi bi-plus-circle"></i> Tambah Filter Baru
+          </h5>
+          <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="modal"
+          ></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">Nama Filter (untuk sistem)</label>
+            <input
+              type="text"
+              name="name"
+              class="form-control"
+              placeholder="Contoh: banjir"
+              required
+            />
+            <small class="text-muted">Gunakan huruf kecil tanpa spasi</small>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Nama Tampilan</label>
+            <input
+              type="text"
+              name="display_name"
+              class="form-control"
+              placeholder="Contoh: Rawan Banjir"
+              required
+            />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Tipe Input</label>
+            <select
+              name="input_type"
+              class="form-select"
+              id="inputTypeSelect"
+              onchange="toggleOptionsField()"
+            >
+              <option value="select">Dropdown (pilihan)</option>
+              <option value="checkbox">Checkbox (ya/tidak)</option>
+              <option value="range">Range (skala 1-10)</option>
+              <option value="text">Text (bebas)</option>
+            </select>
+          </div>
+
+          <div class="mb-3" id="optionsField">
+            <label class="form-label">Pilihan (pisahkan dengan koma)</label>
+            <input
+              type="text"
+              name="options"
+              class="form-control"
+              placeholder="Contoh: bebas, sedang, rawan"
+            />
+            <small class="text-muted">Hanya untuk tipe dropdown</small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-bs-dismiss="modal"
+          >
+            Batal
+          </button>
+          <button type="submit" class="btn btn-primary">Simpan Filter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  function toggleOptionsField() {
+    const inputType = document.getElementById("inputTypeSelect").value;
+    const optionsField = document.getElementById("optionsField");
+
+    if (inputType === "select") {
+      optionsField.style.display = "block";
+    } else {
+      optionsField.style.display = "none";
+    }
+  }
+
+  function editAttribute(id) {
+    alert(
+      "Fitur edit akan datang! Untuk sekarang, hapus dan buat ulang filter."
+    );
+  }
+
+  function confirmDeleteAttribute(id, name) {
+    Swal.fire({
+      title: "Hapus Filter?",
+      text: `Filter "${name}" akan dihapus dari semua property. Lanjutkan?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "Ya, Hapus!",
+      cancelButtonText: "Batal",
+    }).then((result) => {
+      if (result.isConfirmed) {
+        window.location.href = `/attribute-types/${id}/delete`;
+      }
+    });
+  }
+
+  // Initialize modal
+  document.addEventListener("DOMContentLoaded", function () {
+    toggleOptionsField();
+  });
+</script>
+{% endblock %}
