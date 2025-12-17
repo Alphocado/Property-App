@@ -1,0 +1,384 @@
+**Rencana Pengembangan Bertahap (Fase 0 hingga Final)**
+
+## **Arsitektur Teknologi yang Dipilih:**
+- **Backend**: Flask (Python) - ringan untuk laptop kentang
+- **Database**: SQLite (untuk development) → nanti bisa migrate ke PostgreSQL
+- **Frontend**: HTML/CSS/JS + Bootstrap 5 (responsive)
+- **Search**: SQLite Full-Text Search atau Whoosh (ringan)
+- **Deployment**: Gunicorn + Nginx (nanti di Linux)
+
+---
+
+## **FASE 0: Persiapan Environment & Struktur Proyek**
+
+### **Tujuan**: Setup environment Python dan struktur folder yang portable
+
+**Langkah-langkah:**
+
+1. **Cek Python di Laptop Tua:**
+```bash
+python --version
+python3 --version
+pip --version
+```
+
+2. **Buat virtual environment:**
+```bash
+python3 -m venv venv
+# Windows:
+venv\Scripts\activate
+# Linux/Mac:
+source venv/bin/activate
+```
+
+3. **Struktur Folder:**
+```
+property-ai-makassar/
+├── app/
+│   ├── __init__.py
+│   ├── models.py
+│   ├── routes.py
+│   ├── forms.py
+│   ├── utils/
+│   │   ├── __init__.py
+│   │   ├── search_engine.py
+│   │   └── dynamic_fields.py
+│   ├── templates/
+│   │   ├── base.html
+│   │   ├── index.html
+│   │   ├── add_property.html
+│   │   └── search.html
+│   └── static/
+│       ├── css/
+│       └── js/
+├── migrations/
+├── instance/
+│   └── database.db
+├── config.py
+├── requirements.txt
+├── run.py
+└── README.md
+```
+
+4. **requirements.txt awal:**
+```
+Flask==2.3.3
+Flask-SQLAlchemy==3.0.5
+Flask-Migrate==4.0.4
+Flask-WTF==1.1.1
+Flask-Login==0.6.2
+Whoosh==2.7.4  # Untuk search ringan
+python-dotenv==1.0.0
+```
+
+5. **Setup git:**
+```bash
+git init
+echo "venv/" > .gitignore
+echo "instance/" >> .gitignore
+echo "__pycache__/" >> .gitignore
+echo "*.pyc" >> .gitignore
+```
+
+---
+
+## **FASE 1: Setup Database dengan Sistem Field Dinamis**
+
+### **Tujuan**: Database schema yang mendukung field dinamis
+
+**Model Database:**
+```python
+# app/models.py
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+db = SQLAlchemy()
+
+class Property(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+    location = db.Column(db.String(300))
+    price = db.Column(db.Float)
+    description = db.Column(db.Text)
+    photos = db.Column(db.Text)  # JSON string of photo URLs
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Relasi ke dynamic attributes
+    attributes = db.relationship('PropertyAttribute', backref='property', lazy=True, cascade='all, delete-orphan')
+
+class AttributeType(db.Model):
+    """Tipe atribut yang bisa ditambahkan dinamis"""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), unique=True, nullable=False)  # Contoh: 'banjir', 'suara'
+    display_name = db.Column(db.String(100))
+    input_type = db.Column(db.String(20), default='select')  # select, checkbox, range
+    options = db.Column(db.Text)  # JSON string: ['bebas', 'sedang', 'rawan']
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+class PropertyAttribute(db.Model):
+    """Nilai atribut untuk setiap property"""
+    id = db.Column(db.Integer, primary_key=True)
+    property_id = db.Column(db.Integer, db.ForeignKey('property.id'))
+    attribute_type_id = db.Column(db.Integer, db.ForeignKey('attribute_type.id'))
+    value = db.Column(db.String(500))
+    
+    # Relasi
+    attribute_type = db.relationship('AttributeType')
+```
+
+---
+
+## **FASE 2: Core CRUD Properties**
+
+### **Tujuan**: Form dan halaman untuk input property dasar
+
+**Fitur:**
+1. Form tambah property (nama, lokasi, harga, foto)
+2. List semua property
+3. Detail property
+4. Edit/delete property
+
+**Tampilan:**
+```
+[+] Tambah Property
+[📋] List Property
+[🔍] Cari Property
+```
+
+---
+
+## **FASE 3: Manajemen Attribute Types Dinamis**
+
+### **Tujuan**: UI untuk menambah/ubah/hapus tipe atribut
+
+**Fitur:**
+1. Form tambah tipe atribut baru (contoh: "Lingkungan")
+2. Form tambah options untuk tipe atribut
+3. Hapus tipe atribut
+4. Edit options yang ada
+
+**Flow:**
+- Saat ketemu client butuh kriteria baru → buka "/attribute-types/new"
+- Input nama: "lingkungan"
+- Input options: "bersih, setengah kotor, kotor" (pisah koma)
+- Submit → otomatis muncul di semua form property
+
+---
+
+## **FASE 4: Dynamic Form untuk Property Attributes**
+
+### **Tujuan**: Form property yang otomatis menyesuaikan dengan attribute types yang ada
+
+**Logika:**
+```python
+# Saat load form tambah/edit property:
+# 1. Query semua AttributeType dari database
+# 2. Generate field dinamis berdasarkan input_type:
+#    - Jika select: buat dropdown dengan options
+#    - Jika checkbox: buat checkbox
+#    - Jika range: buat slider
+```
+
+**Hasil:** Form yang fleksibel, tambah attribute type baru → langsung muncul di form.
+
+---
+
+## **FASE 5: Pencarian & Filter Dinamis**
+
+### **Tujuan**: Search bar dengan AI-like query parsing
+
+**Fitur:**
+1. Search bar dengan autocomplete
+2. Parsing query natural language:
+   - "rumah tidak banjir" → filter: banjir != 'rawan'
+   - "property murah di makassar" → filter: price < threshold, location LIKE '%makassar%'
+3. Filter sidebar yang dinamis (muncul berdasarkan attribute types yang ada)
+
+**Implementasi Search:**
+```python
+def smart_search(query):
+    # 1. Parse query untuk keyword
+    # 2. Identifikasi attribute types dari query
+    # 3. Build dynamic SQL/Whoosh query
+    # 4. Return results dengan ranking
+```
+
+---
+
+## **FASE 6: UI/UX Mobile-First**
+
+### **Tujuan**: Interface yang mudah untuk agen properti generasi tua
+
+**Prinsip:**
+1. Tombol besar dan jelas
+2. Minimal input text, maksimal dropdown/selection
+3. Warna kontras tinggi
+4. Ikon jelas dengan label text
+5. Offline capability dasar (service worker cache)
+
+**Komponen:**
+- Navigation bar tetap di bawah (mobile-friendly)
+- Card-based property list
+- Form step-by-step wizard untuk input property
+
+---
+
+## **FASE 7: Multi-User & Grup Management**
+
+### **Tujuan**: Support multiple agen dalam satu grup
+
+**Model:**
+```python
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), unique=True)
+    role = db.Column(db.String(20))  # admin, agen
+    
+class Group(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100))
+    # Shared attribute types untuk grup
+```
+
+**Fitur:**
+1. Login/logout sederhana
+2. Tiap agen bisa lihat semua property
+3. Admin bisa manage attribute types
+4. Activity log (siapa input/tambah apa)
+
+---
+
+## **FASE 8: Optimasi Performance untuk Laptop Kentang**
+
+### **Tujuan**: Ringan dan cepat di hardware rendah
+
+**Strategi:**
+1. Pagination untuk list property
+2. Lazy loading images
+3. Database indexing
+4. Query optimization
+5. Cache frequent searches
+6. Minify CSS/JS
+
+---
+
+## **FASE 9: Export/Import & Backup**
+
+### **Tujuan**: Portability data ke Linux nanti
+
+**Fitur:**
+1. Export semua data ke CSV/JSON
+2. Import data dari spreadsheet
+3. Backup database otomatis
+4. Script migrate ke PostgreSQL
+
+---
+
+## **FASE 10: Persiapan Deployment ke Linux**
+
+### **Tujuan**: Siap deploy ke laptop Linux kentang
+
+**Persiapan:**
+1. Dockerfile (opsional)
+2. Script setup.sh untuk Linux
+3. Konfigurasi Nginx
+4. Systemd service file
+5. Environment variables
+6. Backup/restore script
+
+---
+
+## **FASE 11: Testing & Bug Fixing**
+
+### **Tujuan**: Testing dengan user generasi tua
+
+**Testing Checklist:**
+- [ ] Agen bisa login tanpa bantuan
+- [ ] Bisa tambah property baru dalam < 2 menit
+- [ ] Bisa cari dengan kriteria kompleks
+- [ ] Bisa tambah attribute type baru saat meeting
+- [ ] UI jelas di HP murah
+- [ ] Offline mode dasar bekerja
+
+---
+
+## **FASE 12: Dokumentasi & Training**
+
+### **Tujuan**: Siap pakai untuk grup properti
+
+**Dokumen:**
+1. User manual dengan screenshot
+2. Video tutorial 5 menit
+3. Cheat sheet pencarian
+4. Troubleshooting guide
+
+---
+
+## **TIMELINE ESTIMASI:**
+- Fase 0-2: 2 hari
+- Fase 3-5: 3 hari  
+- Fase 6-8: 3 hari
+- Fase 9-10: 1 hari
+- Fase 11-12: 1 hari
+**Total: 10 hari kerja**
+
+---
+
+## **ACTION SEKARANG:**
+
+### **Mari mulai dengan FASE 0:**
+
+1. **Buka terminal/CMD di laptop tua**
+2. **Jalankan perintah berikut satu per satu:**
+
+```bash
+# 1. Cek Python
+python --version
+
+# 2. Buat folder proyek
+mkdir property-ai-makassar
+cd property-ai-makassar
+
+# 3. Buat virtual environment
+python -m venv venv
+
+# 4. Aktifkan virtual environment
+# Untuk Windows:
+venv\Scripts\activate
+# Untuk Linux/Mac:
+source venv/bin/activate
+
+# 5. Install pip packages dasar
+pip install Flask==2.3.3 Flask-SQLAlchemy==3.0.5 python-dotenv==1.0.0
+
+# 6. Buat struktur folder
+mkdir app app/utils app/templates app/static app/static/css app/static/js
+mkdir instance migrations
+
+# 7. Buat file requirements.txt
+echo "Flask==2.3.3
+Flask-SQLAlchemy==3.0.5
+Flask-Migrate==4.0.4
+Flask-WTF==1.1.1
+Flask-Login==0.6.2
+Whoosh==2.7.4
+python-dotenv==1.0.0" > requirements.txt
+
+# 8. Setup git
+git init
+echo "venv/
+instance/
+__pycache__/
+*.pyc
+*.db
+.DS_Store" > .gitignore
+```
+
+**Jika ada error di langkah mana pun, beri tahu saya!**
+
+**Pertanyaan sebelum mulai:**
+1. OS laptop tua Anda Windows atau Linux?
+2. Versi Python yang terdeteksi berapa?
+3. Apakah sudah berhasil membuat virtual environment?
+
+Setelah konfirmasi, kita lanjut ke FASE 1: Setup database dan model.
