@@ -1,0 +1,89 @@
+<!-- app/templates/includes/add_attribute_modal.html -->
+<div class="modal fade" id="quickAddAttributeModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <i class="bi bi-plus-circle"></i> Tambah Filter Cepat
+        </h5>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="modal"
+        ></button>
+      </div>
+      <div class="modal-body">
+        <form
+          method="POST"
+          action="{{ url_for('main.add_attribute_type') }}"
+          id="quickAttributeForm"
+        >
+          <div class="mb-3">
+            <label class="form-label">Nama Filter</label>
+            <input
+              type="text"
+              name="display_name"
+              class="form-control"
+              placeholder="Contoh: Lingkungan"
+              required
+            />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Pilihan</label>
+            <input
+              type="text"
+              name="options"
+              class="form-control"
+              placeholder="Contoh: bersih, setengah kotor, kotor"
+              required
+            />
+            <small class="text-muted">Pisahkan dengan koma</small>
+          </div>
+
+          <input type="hidden" name="name" id="attrName" />
+          <input type="hidden" name="input_type" value="select" />
+        </form>
+
+        <div class="alert alert-info">
+          <i class="bi bi-lightbulb"></i>
+          <small
+            >Filter akan otomatis tersedia di semua properti setelah
+            dibuat.</small
+          >
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+          Batal
+        </button>
+        <button type="submit" form="quickAttributeForm" class="btn btn-primary">
+          Simpan
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const quickAttributeForm = document.getElementById("quickAttributeForm");
+
+    if (quickAttributeForm) {
+      quickAttributeForm.addEventListener("submit", function (e) {
+        const displayNameInput = this.querySelector(
+          'input[name="display_name"]'
+        );
+        const nameInput = this.querySelector('input[name="name"]');
+
+        // Generate name from display_name (lowercase, replace spaces with underscores)
+        const name = displayNameInput.value
+          .toLowerCase()
+          .replace(/[^\w\s]/gi, "")
+          .replace(/\s+/g, "_");
+
+        nameInput.value = name;
+      });
+    }
+  });
+</script>

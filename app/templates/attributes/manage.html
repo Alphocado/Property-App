@@ -12,10 +12,18 @@ Makassar{% endblock %} {% block content %}
       data-bs-toggle="modal"
       data-bs-target="#addAttributeModal"
     >
-      <i class="bi bi-plus-circle"></i> Tambah Filter Baru
+      <i class="bi bi-plus-circle"></i> Tambah Filter Cepat
     </button>
+    <a
+      href="{{ url_for('main.advanced_attribute_types') }}"
+      class="btn btn-outline-secondary ms-2"
+    >
+      <i class="bi bi-gear"></i> Advanced
+    </a>
   </div>
 </div>
+
+{% include 'includes/add_attribute_modal.html' %}
 
 <div class="row">
   <div class="col-md-8">
@@ -59,12 +67,12 @@ Makassar{% endblock %} {% block content %}
                   {% endif %}
                 </td>
                 <td>
-                  <button
+                  <a
+                    href="{{ url_for('main.edit_attribute_type', id=attr_type.id) }}"
                     class="btn btn-sm btn-outline-warning"
-                    onclick="editAttribute({{ attr_type.id }})"
                   >
-                    <i class="bi bi-pencil"></i>
-                  </button>
+                    <i class="bi bi-pencil"></i> Edit
+                  </a>
                   <button
                     class="btn btn-sm btn-outline-danger"
                     onclick="confirmDeleteAttribute({{ attr_type.id }}, '{{ attr_type.display_name }}')"
@@ -213,15 +221,14 @@ Makassar{% endblock %} {% block content %}
   }
 
   function editAttribute(id) {
-    alert(
-      "Fitur edit akan datang! Untuk sekarang, hapus dan buat ulang filter."
-    );
+    window.location.href = `/attribute-types/${id}/edit`;
   }
 
+  // Update confirmDeleteAttribute:
   function confirmDeleteAttribute(id, name) {
     Swal.fire({
       title: "Hapus Filter?",
-      text: `Filter "${name}" akan dihapus dari semua property. Lanjutkan?`,
+      text: `Filter "${name}" akan dihapus dari semua properti. Lanjutkan?`,
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#d33",

@@ -50,3 +50,14 @@ def create_dynamic_property_form(attribute_types):
                    StringField(attr_type.display_name, validators=[Optional()]))
     
     return DynamicPropertyForm
+
+# app/forms.py - tambah class baru
+class EditAttributeTypeForm(FlaskForm):
+    display_name = StringField('Nama Tampilan', validators=[DataRequired()])
+    input_type = SelectField('Tipe Input', 
+                           choices=[('select', 'Dropdown'), 
+                                    ('checkbox', 'Checkbox'), 
+                                    ('range', 'Range/Slider'),
+                                    ('text', 'Text')],
+                           default='select')
+    options = StringField('Options (pisahkan dengan koma untuk tipe select)')

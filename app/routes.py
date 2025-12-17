@@ -2,9 +2,8 @@
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, json
 from . import db
 from .models import Property, AttributeType, PropertyAttribute
-from .forms import PropertyForm, AttributeTypeForm, create_dynamic_property_form
+from .forms import EditAttributeTypeForm, PropertyForm, AttributeTypeForm, create_dynamic_property_form
 import json as json_module
-
 bp = Blueprint('main', __name__)
 
 @bp.route('/')
@@ -441,6 +440,10 @@ def add_attribute_type():
             flash('Nama filter harus diisi!', 'danger')
             return redirect(url_for('main.manage_attribute_types'))
         
+        # Auto-generate name if not provided
+        if not name:
+            name = display_name.lower().replace(' ', '_').replace('/', '_')
+        
         # Check if name already exists
         existing = AttributeType.query.filter_by(name=name).first()
         if existing:
@@ -489,3 +492,86 @@ def delete_attribute_type(id):
         flash(f'Error: {str(e)}', 'danger')
     
     return redirect(url_for('main.manage_attribute_types')) 
+
+@bp.route('/attribute-types/<int:id>/edit', methods=['GET', 'POST'])
+def edit_attribute_type(id):
+    """Edit attribute type"""
+    attr_type = AttributeType.query.get_or_404(id)
+    
+    # Count how many properties use this attribute
+    usage_count = PropertyAttribute.query.filter_by(attribute_type_id=id).count()
+    
+    form = EditAttributeTypeForm()
+    
+    if request.method == 'GET':
+        # Pre-populate form
+        form.display_name.data = attr_type.display_name
+        form.input_type.data = attr_type.input_type
+        
+        # Convert options list to comma-separated string
+        if attr_type.input_type == 'select' and attr_type.options:
+            try:
+                options_list = json_module.loads(attr_type.options)
+                form.options.data = ', '.join(options_list)
+            except:
+                form.options.data = ''
+    
+    if form.validate_on_submit():
+        try:
+            # Update attribute type
+            attr_type.display_name = form.display_name.data
+            attr_type.input_type = form.input_type.data
+            
+            # Handle options for select type
+            if form.input_type.data == 'select' and form.options.data:
+                options_list = [opt.strip() for opt in form.options.data.split(',') if opt.strip()]
+                attr_type.set_options_list(options_list)
+            else:
+                attr_type.options = '[]'
+            
+            db.session.commit()
+            flash(f'Filter "{attr_type.display_name}" berhasil diperbarui!', 'success')
+            return redirect(url_for('main.manage_attribute_types'))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error: {str(e)}', 'danger')
+    
+    return render_template('attributes/edit.html', 
+                         form=form, 
+                         attr_type=attr_type, 
+                         usage_count=usage_count)
+
+@bp.route('/attribute-types/<int:id>/json')
+def get_attribute_type_json(id):
+    """API endpoint untuk mendapatkan data attribute type dalam JSON"""
+    attr_type = AttributeType.query.get_or_404(id)
+    
+    return jsonify({
+        'id': attr_type.id,
+        'name': attr_type.name,
+        'display_name': attr_type.display_name,
+        'input_type': attr_type.input_type,
+        'options': attr_type.get_options_list(),
+        'created_at': attr_type.created_at.isoformat() if attr_type.created_at else None
+    })
+
+@bp.route('/attribute-types/advanced')
+def advanced_attribute_types():
+    """Halaman advanced untuk attribute types"""
+    attribute_types = AttributeType.query.all()
+    
+    # Hitung penggunaan setiap attribute type
+    usage_stats = []
+    for attr_type in attribute_types:
+        count = PropertyAttribute.query.filter_by(attribute_type_id=attr_type.id).count()
+        usage_stats.append({
+            'id': attr_type.id,
+            'name': attr_type.display_name,
+            'count': count,
+            'percentage': (count / max(Property.query.count(), 1)) * 100
+        })
+    
+    return render_template('attributes/advanced.html', 
+                         attribute_types=attribute_types,
+                         usage_stats=usage_stats)
