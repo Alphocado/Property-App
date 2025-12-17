@@ -1,0 +1,245 @@
+<!-- app/templates/index.html -->
+{% extends "base.html" %} {% block content %}
+<div class="row">
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">
+          <i class="bi bi-search"></i> Pencarian Property
+        </h5>
+        <div class="input-group mb-3">
+          <input
+            type="text"
+            id="searchInput"
+            class="form-control"
+            placeholder="Contoh: 'rumah tidak banjir' atau 'apartemen tenang'"
+          />
+          <button class="btn btn-primary" id="searchButton">
+            <i class="bi bi-search"></i> Cari
+          </button>
+        </div>
+        <div id="searchResults"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">
+          <i class="bi bi-info-circle"></i> Status Sistem
+        </h5>
+        <div id="systemStatus">
+          <p>
+            <i class="bi bi-database"></i> Database:
+            <span id="dbStatus">Loading...</span>
+          </p>
+          <p>
+            <i class="bi bi-houses"></i> Jumlah Property:
+            <span id="propertyCount">0</span>
+          </p>
+          <p>
+            <i class="bi bi-tags"></i> Tipe Filter:
+            <span id="filterCount">0</span>
+          </p>
+        </div>
+        <button class="btn btn-sm btn-outline-primary" onclick="loadStatus()">
+          <i class="bi bi-arrow-clockwise"></i> Refresh
+        </button>
+        <button
+          class="btn btn-sm btn-outline-success"
+          onclick="addSampleData()"
+        >
+          <i class="bi bi-plus-circle"></i> Tambah Data Contoh
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-4">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title"><i class="bi bi-list"></i> Semua Property</h5>
+        <div id="propertyList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script>
+  // Load status sistem
+  async function loadStatus() {
+    try {
+      const response = await axios.get("/test/db");
+      document.getElementById("dbStatus").textContent = "Connected";
+      document.getElementById("propertyCount").textContent =
+        response.data.property_count;
+      document.getElementById("filterCount").textContent =
+        response.data.attribute_type_count;
+    } catch (error) {
+      document.getElementById("dbStatus").textContent = "Error";
+      console.error(error);
+    }
+  }
+
+  // Load semua property
+  async function loadProperties() {
+    try {
+      const response = await axios.get("/api/properties");
+      const properties = response.data;
+      const container = document.getElementById("propertyList");
+
+      if (properties.length === 0) {
+        container.innerHTML =
+          '<p class="text-muted">Belum ada property. Tambah data contoh dulu!</p>';
+        return;
+      }
+
+      let html = '<div class="row">';
+      properties.forEach((property) => {
+        const price = new Intl.NumberFormat("id-ID", {
+          style: "currency",
+          currency: "IDR",
+          maximumFractionDigits: 0,
+        }).format(property.price);
+
+        const photo =
+          property.photos && property.photos.length > 0
+            ? property.photos[0]
+            : "https://via.placeholder.com/300x200/CCCCCC/000000?text=No+Image";
+
+        html += `
+                    <div class="col-md-4">
+                        <div class="card property-card">
+                            <img src="${photo}" class="card-img-top" style="height: 200px; object-fit: cover;">
+                            <div class="card-body">
+                                <h5 class="card-title">${property.name}</h5>
+                                <p class="card-text">
+                                    <i class="bi bi-geo-alt"></i> ${
+                                      property.location
+                                    }<br>
+                                    <i class="bi bi-cash"></i> ${price}
+                                </p>
+                                <div class="mb-2">
+                                    ${Object.entries(property.attributes)
+                                      .map(
+                                        ([key, value]) =>
+                                          `<span class="badge bg-secondary me-1">${key}: ${value}</span>`
+                                      )
+                                      .join("")}
+                                </div>
+                                <a href="#" class="btn btn-sm btn-outline-primary">Detail</a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+      });
+      html += "</div>";
+      container.innerHTML = html;
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  // Tambah data contoh
+  async function addSampleData() {
+    try {
+      const response = await axios.get("/test/seed");
+      alert("Data contoh berhasil ditambahkan!");
+      loadStatus();
+      loadProperties();
+    } catch (error) {
+      alert("Error menambahkan data contoh");
+      console.error(error);
+    }
+  }
+
+  // Pencarian sederhana
+  async function searchProperties(query) {
+    try {
+      // Untuk sekarang, filter di client side
+      const response = await axios.get("/api/properties");
+      const properties = response.data;
+
+      // Filter sederhana berdasarkan query
+      const filtered = properties.filter((property) => {
+        const searchStr = query.toLowerCase();
+        return (
+          property.name.toLowerCase().includes(searchStr) ||
+          property.location.toLowerCase().includes(searchStr) ||
+          property.description.toLowerCase().includes(searchStr) ||
+          Object.values(property.attributes).some((val) =>
+            val.toString().toLowerCase().includes(searchStr)
+          )
+        );
+      });
+
+      const container = document.getElementById("searchResults");
+      if (filtered.length === 0) {
+        container.innerHTML =
+          '<p class="text-muted">Tidak ditemukan property yang sesuai.</p>';
+      } else {
+        container.innerHTML = `<p>Ditemukan ${filtered.length} property:</p>`;
+        let html = '<div class="list-group">';
+        filtered.forEach((property) => {
+          html += `
+                        <a href="#" class="list-group-item list-group-item-action">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">${property.name}</h6>
+                                <small>${new Intl.NumberFormat("id-ID", {
+                                  style: "currency",
+                                  currency: "IDR",
+                                  maximumFractionDigits: 0,
+                                }).format(property.price)}</small>
+                            </div>
+                            <p class="mb-1">${property.location}</p>
+                            <small>
+                                ${Object.entries(property.attributes)
+                                  .map(
+                                    ([key, value]) =>
+                                      `<span class="badge bg-info me-1">${key}: ${value}</span>`
+                                  )
+                                  .join("")}
+                            </small>
+                        </a>
+                    `;
+        });
+        html += "</div>";
+        container.innerHTML += html;
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  // Inisialisasi saat halaman load
+  document.addEventListener("DOMContentLoaded", function () {
+    loadStatus();
+    loadProperties();
+
+    // Event listener untuk tombol search
+    document
+      .getElementById("searchButton")
+      .addEventListener("click", function () {
+        const query = document.getElementById("searchInput").value;
+        if (query.trim()) {
+          searchProperties(query);
+        }
+      });
+
+    // Enter key untuk search
+    document
+      .getElementById("searchInput")
+      .addEventListener("keypress", function (e) {
+        if (e.key === "Enter") {
+          const query = this.value;
+          if (query.trim()) {
+            searchProperties(query);
+          }
+        }
+      });
+  });
+</script>
+{% endblock %}
