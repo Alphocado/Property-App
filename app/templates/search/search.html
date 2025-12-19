@@ -1,0 +1,291 @@
+<!-- app/templates/search/search.html -->
+{% extends "base.html" %} {% block title %}Pencarian AI - Property AI Makassar{%
+endblock %} {% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card shadow">
+      <div class="card-body text-center py-5">
+        <i class="bi bi-search text-primary" style="font-size: 4rem"></i>
+        <h1 class="mt-4">Pencarian Property dengan AI</h1>
+        <p class="lead text-muted">
+          Cari dengan bahasa natural. AI akan memahami maksud Anda.
+        </p>
+
+        <form
+          action="{{ url_for('main.search_results') }}"
+          method="GET"
+          class="mt-4"
+        >
+          <div class="input-group input-group-lg">
+            <input
+              type="text"
+              name="q"
+              class="form-control form-control-lg"
+              placeholder='Contoh: "rumah tidak banjir" atau "apartemen murah dekat mall"'
+              autocomplete="off"
+              id="mainSearchInput"
+            />
+            <button class="btn btn-primary btn-lg" type="submit">
+              <i class="bi bi-search"></i> Cari
+            </button>
+          </div>
+          <small class="text-muted mt-2 d-block">
+            <i class="bi bi-info-circle"></i>
+            Ketik seperti berbicara. Typo aman. Paham singkatan.
+          </small>
+        </form>
+
+        <!-- Quick Search Examples -->
+        <div class="row mt-5">
+          <div class="col-md-3">
+            <div class="card border-0 h-100">
+              <div class="card-body text-center">
+                <div class="display-4 text-primary">
+                  <i class="bi bi-chat-quote"></i>
+                </div>
+                <h6 class="mt-2">Bahasa Natural</h6>
+                <p class="small text-muted mb-0">Ketik seperti berbicara</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card border-0 h-100">
+              <div class="card-body text-center">
+                <div class="display-4 text-success">
+                  <i class="bi bi-check-circle"></i>
+                </div>
+                <h6 class="mt-2">Typo Aman</h6>
+                <p class="small text-muted mb-0">Salah ketik tetap paham</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card border-0 h-100">
+              <div class="card-body text-center">
+                <div class="display-4 text-warning">
+                  <i class="bi bi-lightning"></i>
+                </div>
+                <h6 class="mt-2">Cepat</h6>
+                <p class="small text-muted mb-0">Hasil dalam milidetik</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card border-0 h-100">
+              <div class="card-body text-center">
+                <div class="display-4 text-info">
+                  <i class="bi bi-award"></i>
+                </div>
+                <h6 class="mt-2">Pintar</h6>
+                <p class="small text-muted mb-0">Paham konteks & sinonim</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Popular Searches -->
+        <div class="mt-5">
+          <h5 class="mb-3">Pencarian Populer:</h5>
+          <div class="d-flex flex-wrap gap-2 justify-content-center">
+            <a
+              href="{{ url_for('main.search_results', q='rumah tidak banjir') }}"
+              class="btn btn-outline-primary"
+            >
+              <i class="bi bi-house"></i> Rumah tidak banjir
+            </a>
+            <a
+              href="{{ url_for('main.search_results', q='apartemen murah di makassar') }}"
+              class="btn btn-outline-primary"
+            >
+              <i class="bi bi-building"></i> Apartemen murah
+            </a>
+            <a
+              href="{{ url_for('main.search_results', q='properti lingkungan bersih') }}"
+              class="btn btn-outline-primary"
+            >
+              <i class="bi bi-tree"></i> Lingkungan bersih
+            </a>
+            <a
+              href="{{ url_for('main.search_results', q='rumah untuk keluarga') }}"
+              class="btn btn-outline-primary"
+            >
+              <i class="bi bi-people"></i> Untuk keluarga
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Autocomplete untuk search box utama
+  document.addEventListener("DOMContentLoaded", function () {
+    const searchInput = document.getElementById("mainSearchInput");
+    let suggestionsBox = null;
+    let currentRequest = null;
+
+    function showSuggestions(suggestions) {
+      // Hapus suggestions box jika ada
+      if (suggestionsBox) {
+        suggestionsBox.remove();
+        suggestionsBox = null;
+      }
+
+      if (suggestions.length === 0) return;
+
+      // Buat suggestions box
+      suggestionsBox = document.createElement("div");
+      suggestionsBox.className = "list-group position-absolute w-100";
+      suggestionsBox.style.zIndex = "1000";
+      suggestionsBox.style.maxHeight = "200px";
+      suggestionsBox.style.overflowY = "auto";
+      suggestionsBox.style.borderRadius = "0.375rem";
+      suggestionsBox.style.border = "1px solid #dee2e6";
+      suggestionsBox.style.boxShadow = "0 0.5rem 1rem rgba(0, 0, 0, 0.15)";
+
+      suggestions.forEach((suggestion) => {
+        const item = document.createElement("a");
+        item.href = "#";
+        item.className = "list-group-item list-group-item-action";
+        item.innerHTML = `<i class="bi bi-search me-2"></i>${suggestion}`;
+        item.style.cursor = "pointer";
+
+        item.addEventListener("click", function (e) {
+          e.preventDefault();
+          searchInput.value = suggestion;
+          searchInput.form.submit();
+        });
+
+        suggestionsBox.appendChild(item);
+      });
+
+      // Tambahkan ke DOM
+      const inputGroup = searchInput.closest(".input-group");
+      inputGroup.style.position = "relative";
+      inputGroup.appendChild(suggestionsBox);
+    }
+
+    function hideSuggestions() {
+      if (suggestionsBox) {
+        suggestionsBox.remove();
+        suggestionsBox = null;
+      }
+    }
+
+    searchInput.addEventListener("input", function () {
+      const query = this.value.trim();
+
+      // Cancel previous request jika masih pending
+      if (currentRequest) {
+        currentRequest.abort();
+      }
+
+      if (query.length < 2) {
+        hideSuggestions();
+        return;
+      }
+
+      // Buat AbortController untuk bisa cancel request
+      const controller = new AbortController();
+      currentRequest = controller;
+
+      // Debounce: tunggu 300ms setelah user berhenti mengetik
+      setTimeout(() => {
+        if (controller.signal.aborted) return;
+
+        fetch(`/api/search/suggest?q=${encodeURIComponent(query)}`, {
+          signal: controller.signal,
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            showSuggestions(data.suggestions);
+          })
+          .catch((error) => {
+            if (error.name !== "AbortError") {
+              console.error("Error:", error);
+            }
+          })
+          .finally(() => {
+            currentRequest = null;
+          });
+      }, 300);
+    });
+
+    // Hide suggestions ketika klik di luar
+    document.addEventListener("click", function (e) {
+      if (
+        !searchInput.contains(e.target) &&
+        (!suggestionsBox || !suggestionsBox.contains(e.target))
+      ) {
+        hideSuggestions();
+      }
+    });
+
+    // Keyboard navigation
+    searchInput.addEventListener("keydown", function (e) {
+      if (!suggestionsBox) return;
+
+      const items = suggestionsBox.querySelectorAll(".list-group-item");
+      let currentIndex = -1;
+
+      // Find current focused item
+      items.forEach((item, index) => {
+        if (item === document.activeElement) {
+          currentIndex = index;
+        }
+      });
+
+      switch (e.key) {
+        case "ArrowDown":
+          e.preventDefault();
+          if (currentIndex < items.length - 1) {
+            items[currentIndex + 1].focus();
+          } else {
+            items[0].focus();
+          }
+          break;
+
+        case "ArrowUp":
+          e.preventDefault();
+          if (currentIndex > 0) {
+            items[currentIndex - 1].focus();
+          } else {
+            items[items.length - 1].focus();
+          }
+          break;
+
+        case "Enter":
+          if (document.activeElement.classList.contains("list-group-item")) {
+            e.preventDefault();
+            document.activeElement.click();
+          }
+          break;
+
+        case "Escape":
+          hideSuggestions();
+          break;
+      }
+    });
+  });
+</script>
+
+<style>
+  .input-group {
+    position: relative;
+  }
+
+  .list-group.position-absolute {
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 2px;
+  }
+
+  .list-group-item:focus {
+    background-color: #0d6efd;
+    color: white;
+    border-color: #0d6efd;
+  }
+</style>
+{% endblock %}
