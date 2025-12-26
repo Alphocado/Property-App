@@ -255,20 +255,7 @@ Property AI Makassar{% endblock %} {% block content %}
         </div>
       </div>
     </div>
-    {% endif %} {% if query and 'apartemen' in query.lower() and 'tidak' in
-    query.lower() %}
-    <div class="alert alert-info mt-3">
-      <i class="bi bi-info-circle"></i>
-      <strong>Tips:</strong> Tidak ditemukan apartemen yang sesuai. Mungkin Anda
-      tertarik dengan properti tenang berikut:
-      <a
-        href="{{ url_for('main.search_results', q='properti tenang') }}"
-        class="btn btn-sm btn-outline-primary ms-2"
-      >
-        Lihat properti tenang
-      </a>
-    </div>
-    {% endif %} {% elif search_result and not search_result.success %}
+    {% endif %}{% elif search_result and not search_result.success %}
     <!-- Search Error -->
     <div class="text-center py-5">
       <i
@@ -298,6 +285,39 @@ Property AI Makassar{% endblock %} {% block content %}
         Contoh: "rumah tidak banjir di panakkukang" atau "apartemen murah dekat
         mall"
       </p>
+    </div>
+    {% endif %} {% if query and 'apartemen' in query.lower() and ('tidak' in
+    query.lower() or 'tdk' in query.lower()) and ('berisik' in query.lower() or
+    'bising' in query.lower()) and search_result.total_results == 0 %}
+    <div class="alert alert-info mt-4">
+      <h6><i class="bi bi-lightbulb"></i> AI Saran:</h6>
+      <p>
+        Tidak ditemukan apartemen yang tidak berisik. Mungkin Anda tertarik
+        dengan:
+      </p>
+      <div class="mt-2">
+        <a
+          href="{{ url_for('main.search_results', q='apartemen tenang') }}"
+          class="btn btn-sm btn-outline-primary me-2"
+        >
+          <i class="bi bi-house"></i> Apartemen Tenang
+        </a>
+        <a
+          href="{{ url_for('main.search_results', q='properti tenang') }}"
+          class="btn btn-sm btn-outline-secondary"
+        >
+          <i class="bi bi-buildings"></i> Semua Properti Tenang
+        </a>
+      </div>
+    </div>
+    {% endif %} {% if query and ('lingkungannya' in query.lower() or 'bagus' in
+    query.lower() or 'yg bagus' in query.lower() or 'yang bagus' in
+    query.lower()) %}
+    <div class="alert alert-success mt-3">
+      <small
+        ><i class="bi bi-check-circle"></i> AI memahami "{{ query }}" sebagai
+        pencarian properti dengan lingkungan yang bersih.</small
+      >
     </div>
     {% endif %}
   </div>
