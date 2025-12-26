@@ -592,17 +592,44 @@ def search_results():
         search_engine = SmartSearchEngine()
         search_result = search_engine.search(query)
         
+        # Debug: print structure untuk melihat apa yang dikembalikan
+        print("Search result structure:", search_result.keys() if isinstance(search_result, dict) else "Not a dict")
+        
+        # Pastikan search_result memiliki struktur yang benar
+        if not search_result.get('success', False):
+            # Jika search gagal, tampilkan error
+            return render_template('search/results.html',
+                                 query=query,
+                                 results=[],
+                                 search_result=search_result,
+                                 page=page,
+                                 total_pages=1)
+        
         # Pagination manual
+        results = search_result.get('results', [])
+        scored_results = search_result.get('scored_results', [])
+        
         start_idx = (page - 1) * per_page
         end_idx = start_idx + per_page
-        paginated_results = search_result['results'][start_idx:end_idx]
+        paginated_results = results[start_idx:end_idx]
+        
+        # Pastikan kita memiliki parsed_query dalam struktur yang benar
+        parsed_query = search_result.get('parsed_query', {})
         
         return render_template('search/results.html',
                              query=query,
                              results=paginated_results,
-                             search_result=search_result,
+                             search_result={
+                                 'success': search_result.get('success', False),
+                                 'parsed_query': parsed_query,
+                                 'total_results': len(results),
+                                 'search_time_ms': search_result.get('search_time_ms', 0),
+                                 'scored_results': scored_results,
+                                 'error': search_result.get('error', None),
+                                 'suggestions': search_result.get('suggestions', {})
+                             },
                              page=page,
-                             total_pages=max(1, (len(search_result['results']) + per_page - 1) // per_page))
+                             total_pages=max(1, (len(results) + per_page - 1) // per_page))
     
     return redirect(url_for('main.search_property'))
 
@@ -634,3 +661,27 @@ def search_debug():
         return jsonify(parsed)
     
     return jsonify({'error': 'No query provided'})
+
+@bp.route('/test/search')
+def test_search_debug():
+    """Debug endpoint untuk testing"""
+    from app.utils.search_engine import SmartSearchEngine
+    
+    query = request.args.get('q', 'rumah aman dan bersih')
+    engine = SmartSearchEngine()
+    
+    # Parse saja
+    parsed = engine.parse_natural_language(query)
+    
+    # Search
+    result = engine.search(query)
+    
+    return jsonify({
+        'query': query,
+        'parsed_query': parsed,
+        'search_result': {
+            'total_results': result.get('total_results', 0),
+            'success': result.get('success', False),
+            'error': result.get('error', None)
+        }
+    })
