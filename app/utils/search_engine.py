@@ -171,6 +171,10 @@ class SmartSearchEngine:
             'keamanannya': ('keamanan', 'aman'),
             'kebisingannya': ('suara', 'tenang'),
             
+            'tidak berisik': ('suara', 'tenang'),
+            'apartemen tidak berisik': ('suara', 'tenang'),
+            'lingkungannya bagus': ('lingkungan', 'bersih'),
+            'bagus': ('lingkungan', 'bersih'),
             
             
             # Nilai tengah (jika ada kata "sedang")
@@ -509,140 +513,279 @@ class SmartSearchEngine:
         
         return result
     
+    # CARI method parse_natural_language() dan GANTI DENGAN:
+
     def parse_natural_language(self, query: str) -> Dict:
-        """Parse query dengan perbaikan khusus untuk query problematik"""
-        # Step 1: Normalisasi dengan handling khusus
+        """Parse query dengan special cases tapi TANPA recursion"""
+        # Step 1: Normalisasi
         normalized = self.normalize_query(query)
-        
-        # PRE-FIX: Tangani kasus khusus sebelum parsing umum
         query_lower = query.lower()
         
-        # Case 1: "apartemen tidak berisik" → cari apartemen dengan suara=tenang
+        # SPECIAL CASE 1: "apartemen tidak berisik"
         if 'apartemen' in query_lower and ('tidak berisik' in query_lower or 'tdk berisik' in query_lower):
-            return self._handle_apartment_not_noisy(query)
+            # Return special case langsung
+            return {
+                'original_query': query,
+                'normalized_query': normalized['normalized'],
+                'filters': {
+                    'text_search': normalized['normalized'],
+                    'attributes': {'suara': 'tenang'},
+                    'price': None,
+                    'location': None,
+                    'must_have': ['suara'],
+                    'must_not_have': [],
+                    'sort_by': None,
+                    'sort_order': 'desc',
+                    'property_type': 'apartemen',
+                    'superlatives': []
+                },
+                'extracted_data': {
+                    'attributes': [{
+                        'attribute': 'suara',
+                        'display_name': 'Tingkat Kebisingan',
+                        'value': 'tenang',
+                        'confidence': 1.0,
+                        'source': 'special_case',
+                        'negated': False
+                    }],
+                    'keywords': self.extract_keywords(normalized)
+                },
+                'confidence': 0.95
+            }
         
-        # Case 2: "lingkungannya bagus" atau variasi
+        # SPECIAL CASE 2: "lingkungannya bagus" atau variasi
         if any(word in query_lower for word in ['lingkungannya', 'yg bagus', 'yang bagus', 'bagus']):
             if 'lingkungan' in query_lower or 'bagus' in query_lower:
-                return self._handle_good_environment(query)
+                return {
+                    'original_query': query,
+                    'normalized_query': normalized['normalized'],
+                    'filters': {
+                        'text_search': normalized['normalized'],
+                        'attributes': {'lingkungan': 'bersih'},
+                        'price': None,
+                        'location': None,
+                        'must_have': ['lingkungan'],
+                        'must_not_have': [],
+                        'sort_by': None,
+                        'sort_order': 'desc',
+                        'property_type': None,
+                        'superlatives': []
+                    },
+                    'extracted_data': {
+                        'attributes': [{
+                            'attribute': 'lingkungan',
+                            'display_name': 'Kondisi Lingkungan',
+                            'value': 'bersih',
+                            'confidence': 1.0,
+                            'source': 'special_case',
+                            'negated': False
+                        }],
+                        'keywords': self.extract_keywords(normalized)
+                    },
+                    'confidence': 0.96
+                }
         
-        # Lanjutkan dengan parsing normal untuk query lainnya
-        return self._parse_general_query(normalized, query)
+        # UNTUK SEMUA QUERY LAIN, PAKAI LOGIC YANG SUDAH ADA
+        # (COPY dari versi SEBELUM kita modifikasi)
+        
+        # Step 2: Extract components
+        attributes = self.extract_attributes_from_query(normalized)
+        keywords = self.extract_keywords(normalized)
+        
+        # Step 3: Build filters
+        filters = {
+            'text_search': normalized['normalized'],
+            'attributes': {},
+            'price': None,
+            'location': None,
+            'must_have': [],
+            'must_not_have': [],  # Format: [{'attribute': 'attr', 'value': 'val'}]
+            'sort_by': None,
+            'sort_order': 'desc',
+            'property_type': None,
+            'superlatives': keywords.get('superlatives', [])
+        }
+        
+        # Process attributes
+        for attr in attributes:
+            attr_name = attr['attribute']
+            
+            # Handle negations
+            if attr.get('negated', False):
+                # Jika ada nilai spesifik yang dinegasi
+                if attr['value']:
+                    filters['must_not_have'].append({
+                        'attribute': attr_name,
+                        'value': attr['value']
+                    })
+                else:
+                    # Jika hanya atributnya saja yang dinegasi
+                    filters['must_not_have'].append({
+                        'attribute': attr_name,
+                        'value': None
+                    })
+            else:
+                if attr['value']:
+                    filters['attributes'][attr_name] = attr['value']
+                else:
+                    filters['must_have'].append(attr_name)
+        
+        # Process price
+        if keywords['price_range']:
+            filters['price'] = keywords['price_range']
+        
+        # Process location
+        if keywords['locations']:
+            filters['location'] = keywords['locations'][0]
+        
+        # Process property type
+        if keywords['property_types']:
+            filters['property_type'] = keywords['property_types'][0]
+        
+        # Process superlatives untuk sorting
+        if keywords['superlatives']:
+            for superlative in keywords['superlatives']:
+                if superlative['type'] == 'price':
+                    filters['sort_by'] = 'price'
+                    filters['sort_order'] = superlative['order']
+                    break
+        
+        # Tambahkan must_not_have dari negasi umum
+        for negation in keywords['negations']:
+            if negation['next_word']:
+                for keyword, (attr_name, attr_value) in self.semantic_mappings.items():
+                    if negation['next_word'] in keyword or keyword in negation['next_word']:
+                        if attr_name != '*':
+                            filters['must_not_have'].append({
+                                'attribute': attr_name,
+                                'value': attr_value
+                            })
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': filters,
+            'extracted_data': {
+                'attributes': attributes,
+                'keywords': keywords
+            },
+            'confidence': self.calculate_confidence(attributes, keywords)
+        }
     
     
-    def _handle_good_environment(self, query: str) -> Dict:
-      """Handle khusus untuk query tentang lingkungan bagus"""
-      normalized = self.normalize_query(query)
-      attributes = self.extract_attributes_from_query(normalized)
-      keywords = self.extract_keywords(normalized)
+    # def _handle_good_environment(self, query: str) -> Dict:
+    #   """Handle khusus untuk query tentang lingkungan bagus"""
+    #   normalized = self.normalize_query(query)
+    #   attributes = self.extract_attributes_from_query(normalized)
+    #   keywords = self.extract_keywords(normalized)
       
-      # Pastikan ada filter lingkungan=bersih
-      filters = {
-          'text_search': normalized['normalized'],
-          'attributes': {'lingkungan': 'bersih'},  # PAKSA ke lingkungan=bersih
-          'price': None,
-          'location': None,
-          'must_have': ['lingkungan'],
-          'must_not_have': [],
-          'sort_by': None,
-          'sort_order': 'desc',
-          'property_type': None,
-          'superlatives': []
-      }
+    #   # Pastikan ada filter lingkungan=bersih
+    #   filters = {
+    #       'text_search': normalized['normalized'],
+    #       'attributes': {'lingkungan': 'bersih'},  # PAKSA ke lingkungan=bersih
+    #       'price': None,
+    #       'location': None,
+    #       'must_have': ['lingkungan'],
+    #       'must_not_have': [],
+    #       'sort_by': None,
+    #       'sort_order': 'desc',
+    #       'property_type': None,
+    #       'superlatives': []
+    #   }
       
-      # Tetap pertahankan filter lain jika ada
-      if keywords['price_range']:
-          filters['price'] = keywords['price_range']
+    #   # Tetap pertahankan filter lain jika ada
+    #   if keywords['price_range']:
+    #       filters['price'] = keywords['price_range']
       
-      if keywords['locations']:
-          filters['location'] = keywords['locations'][0]
+    #   if keywords['locations']:
+    #       filters['location'] = keywords['locations'][0]
       
-      return {
-          'original_query': query,
-          'normalized_query': normalized['normalized'],
-          'filters': filters,
-          'extracted_data': {
-              'attributes': [{
-                  'attribute': 'lingkungan',
-                  'display_name': 'Kondisi Lingkungan',
-                  'value': 'bersih',
-                  'confidence': 1.0,
-                  'source': 'special_case',
-                  'negated': False
-              }],
-              'keywords': keywords
-          },
-          'confidence': 0.96
-      }
+    #   return {
+    #       'original_query': query,
+    #       'normalized_query': normalized['normalized'],
+    #       'filters': filters,
+    #       'extracted_data': {
+    #           'attributes': [{
+    #               'attribute': 'lingkungan',
+    #               'display_name': 'Kondisi Lingkungan',
+    #               'value': 'bersih',
+    #               'confidence': 1.0,
+    #               'source': 'special_case',
+    #               'negated': False
+    #           }],
+    #           'keywords': keywords
+    #       },
+    #       'confidence': 0.96
+    #   }
     
       
-    def _handle_apartment_not_noisy(self, query: str) -> Dict:
-      """Handle khusus untuk query 'apartemen tidak berisik'"""
-      # Parse seperti biasa
-      normalized = self.normalize_query(query)
-      attributes = self.extract_attributes_from_query(normalized)
-      keywords = self.extract_keywords(normalized)
+    # def _handle_apartment_not_noisy(self, query: str) -> Dict:
+    #   """Handle khusus untuk query 'apartemen tidak berisik'"""
+    #   # Parse seperti biasa
+    #   normalized = self.normalize_query(query)
+    #   attributes = self.extract_attributes_from_query(normalized)
+    #   keywords = self.extract_keywords(normalized)
       
-      # OVERRIDE: Ganti filter suara
-      filters = {
-          'text_search': normalized['normalized'],
-          'attributes': {'suara': 'tenang'},  # PAKSA ke suara=tenang
-          'price': None,
-          'location': None,
-          'must_have': ['suara'],  # Harus memiliki atribut suara
-          'must_not_have': [],  # Hapus semua must_not_have
-          'sort_by': None,
-          'sort_order': 'desc',
-          'property_type': 'apartemen',
-          'superlatives': []
-      }
+    #   # OVERRIDE: Ganti filter suara
+    #   filters = {
+    #       'text_search': normalized['normalized'],
+    #       'attributes': {'suara': 'tenang'},  # PAKSA ke suara=tenang
+    #       'price': None,
+    #       'location': None,
+    #       'must_have': ['suara'],  # Harus memiliki atribut suara
+    #       'must_not_have': [],  # Hapus semua must_not_have
+    #       'sort_by': None,
+    #       'sort_order': 'desc',
+    #       'property_type': 'apartemen',
+    #       'superlatives': []
+    #   }
       
-      # Tetap cari harga jika ada
-      if keywords['price_range']:
-          filters['price'] = keywords['price_range']
+    #   # Tetap cari harga jika ada
+    #   if keywords['price_range']:
+    #       filters['price'] = keywords['price_range']
       
-      return {
-          'original_query': query,
-          'normalized_query': normalized['normalized'],
-          'filters': filters,
-          'extracted_data': {
-              'attributes': [{
-                  'attribute': 'suara',
-                  'display_name': 'Tingkat Kebisingan',
-                  'value': 'tenang',
-                  'confidence': 1.0,
-                  'source': 'special_case',
-                  'negated': False
-              }],
-              'keywords': keywords
-          },
-          'confidence': 0.95  # Confidence tinggi karena special case
-      }
+    #   return {
+    #       'original_query': query,
+    #       'normalized_query': normalized['normalized'],
+    #       'filters': filters,
+    #       'extracted_data': {
+    #           'attributes': [{
+    #               'attribute': 'suara',
+    #               'display_name': 'Tingkat Kebisingan',
+    #               'value': 'tenang',
+    #               'confidence': 1.0,
+    #               'source': 'special_case',
+    #               'negated': False
+    #           }],
+    #           'keywords': keywords
+    #       },
+    #       'confidence': 0.95  # Confidence tinggi karena special case
+    #   }
     
-    def _parse_general_query(self, normalized: Dict, original_query: str) -> Dict:
-      """Parse query umum (untuk semua query selain special cases)"""
-      # Ini adalah kode parsing yang sudah ada
-      attributes = self.extract_attributes_from_query(normalized)
-      keywords = self.extract_keywords(normalized)
+    # def _parse_general_query(self, normalized: Dict, original_query: str) -> Dict:
+    #   """Parse query umum (untuk semua query selain special cases)"""
+    #   # Ini adalah kode parsing yang sudah ada
+    #   attributes = self.extract_attributes_from_query(normalized)
+    #   keywords = self.extract_keywords(normalized)
       
-      """Parse query dengan perbaikan khusus untuk query problematik"""
-      # Step 1: Normalisasi dengan handling khusus
-      normalized = self.normalize_query(original_query)
+    #   """Parse query dengan perbaikan khusus untuk query problematik"""
+    #   # Step 1: Normalisasi dengan handling khusus
+    #   normalized = self.normalize_query(original_query)
       
-      # PRE-FIX: Tangani kasus khusus sebelum parsing umum
-      query_lower = original_query.lower()
+    #   # PRE-FIX: Tangani kasus khusus sebelum parsing umum
+    #   query_lower = original_query.lower()
       
-      # Case 1: "apartemen tidak berisik" → cari apartemen dengan suara=tenang
-      if 'apartemen' in query_lower and ('tidak berisik' in query_lower or 'tdk berisik' in query_lower):
-          return self._handle_apartment_not_noisy(original_query)
+    #   # Case 1: "apartemen tidak berisik" → cari apartemen dengan suara=tenang
+    #   if 'apartemen' in query_lower and ('tidak berisik' in query_lower or 'tdk berisik' in query_lower):
+    #       return self._handle_apartment_not_noisy(original_query)
       
-      # Case 2: "lingkungannya bagus" atau variasi
-      if any(word in query_lower for word in ['lingkungannya', 'yg bagus', 'yang bagus', 'bagus']):
-          if 'lingkungan' in query_lower or 'bagus' in query_lower:
-              return self._handle_good_environment(original_query)
+    #   # Case 2: "lingkungannya bagus" atau variasi
+    #   if any(word in query_lower for word in ['lingkungannya', 'yg bagus', 'yang bagus', 'bagus']):
+    #       if 'lingkungan' in query_lower or 'bagus' in query_lower:
+    #           return self._handle_good_environment(original_query)
       
-      # Lanjutkan dengan parsing normal untuk query lainnya
-      return self._parse_general_query(normalized, original_query)
+    #   # Lanjutkan dengan parsing normal untuk query lainnya
+    #   return self._parse_general_query(normalized, original_query)
     
     def _enhance_filters_with_patterns(self, query_data: Dict, attributes: List[Dict], keywords: Dict) -> Dict:
         """Enhance filters dengan pattern matching khusus"""
