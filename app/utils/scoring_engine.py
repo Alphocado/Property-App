@@ -1,82 +1,135 @@
-# app/utils/scoring_engine.py - INTELLIGENT SCORING SYSTEM
+"""
+INTELLIGENT SCORING ENGINE FOR TECHNICAL PROPERTY ATTRIBUTES
+Author: AI Property Search System
+Version: 2.0
+"""
+
 import math
 from typing import Dict, List, Tuple, Optional, Set
-from datetime import datetime, timedelta
+from datetime import datetime
 import json
 
+
 class IntelligentScoringEngine:
-    """Engine scoring cerdas untuk partial matches dan fuzzy matching"""
+    """Engine scoring cerdas dengan support untuk atribut teknis properti"""
     
     def __init__(self):
-        # Bobot untuk setiap dimensi scoring
+        # Bobot untuk setiap dimensi scoring (dapat disesuaikan)
         self.weights = {
-            'attribute_exact': 40,      # Exact attribute match
-            'attribute_semantic': 30,   # Semantic attribute match
-            'property_type': 20,        # Property type match
+            # Core attributes (prioritas tinggi)
+            'attribute_exact': 35,      # Exact attribute match
+            'attribute_semantic': 25,   # Semantic attribute match
+            'property_type': 15,        # Property type match
             'location': 15,             # Location match
             'price_proximity': 10,      # Price proximity
-            'text_relevance': 5,        # Text relevance
-            'popularity': 5,            # Popularity score
-            'completeness': 10,         # Bonus untuk complete matches
+            'text_relevance': 8,        # Text relevance
+            'completeness': 12,         # Bonus untuk complete matches
         }
         
-        # Hierarki nilai untuk fuzzy matching
+        # Hierarki nilai untuk atribut yang memiliki gradasi kualitas
         self.value_hierarchies = {
-            'banjir': {
-                'values': ['rawan', 'sedang', 'bebas'],
-                'weights': [0.0, 0.5, 1.0]  # rawan=0, sedang=0.5, bebas=1.0
+            'tipe_rumah': {
+                'values': ['36/72', '45/90', '54/120', '60/120'],
+                'weights': [0.25, 0.5, 0.75, 1.0]  # Semakin besar = semakin baik
             },
-            'suara': {
-                'values': ['berisik', 'sedang', 'tenang'],
-                'weights': [0.0, 0.5, 1.0]
+            'pondasi': {
+                'values': ['batu gunung', 'batu kali', 'fondasi beton'],
+                'weights': [0.3, 0.6, 1.0]
             },
-            'lingkungan': {
-                'values': ['kotor', 'setengah kotor', 'bersih'],
-                'weights': [0.0, 0.5, 1.0]
+            'material_lantai': {
+                'values': ['ubin', 'keramik', 'parket', 'marmer'],
+                'weights': [0.25, 0.5, 0.75, 1.0]
             },
-            'keamanan': {
-                'values': ['rawan', 'cukup', 'aman'],
-                'weights': [0.0, 0.5, 1.0]
+            'dinding': {
+                'values': ['batako', 'bata merah', 'bata ringan'],
+                'weights': [0.3, 0.6, 1.0]
+            },
+            'rangka_atap': {
+                'values': ['kayu', 'baja ringan'],
+                'weights': [0.4, 1.0]
+            },
+            'penutup_atap': {
+                'values': ['genteng tanah', 'spandek', 'metal', 'genteng beton'],
+                'weights': [0.25, 0.5, 0.75, 1.0]
+            },
+            'plafon': {
+                'values': ['eternit', 'PVC', 'gypsum'],
+                'weights': [0.3, 0.6, 1.0]
+            },
+            'listrik': {
+                'values': ['PLN 900 W', 'PLN 1300 W', 'PLN 2200 W'],
+                'weights': [0.3, 0.6, 1.0]
+            },
+            'kondisi_jalan': {
+                'values': ['sirtu', 'aspal', 'beton'],
+                'weights': [0.3, 0.6, 1.0]
+            },
+            'sumber_air': {
+                'values': ['sumur got', 'sumur', 'sumur bor', 'PDAM'],
+                'weights': [0.2, 0.4, 0.7, 1.0]
+            },
+            'sanitair': {
+                'values': ['kloset jongkok', 'separet', 'kloset duduk'],
+                'weights': [0.3, 0.6, 1.0]
             }
         }
         
-        # Semantic similarity mappings
+        # Semantic similarity mappings untuk atribut teknis
         self.semantic_similarity = {
-            'banjir': {
-                'bebas': ['aman', 'kering', 'tidak', 'tdk'],
-                'sedang': ['moderate', 'medium', 'kadang'],
-                'rawan': ['sering', 'langganan', 'parah']
+            'material_lantai': {
+                'keramik': ['keramik', 'tegel', 'lantai keramik', 'granit kecil'],
+                'marmer': ['marmer', 'granit', 'lantai marmer', 'batu alam'],
+                'parket': ['parket', 'kayu', 'lantai kayu', 'wood'],
+                'ubin': ['ubin', 'lantai ubin', 'tegel kuno']
             },
-            'suara': {
-                'tenang': ['sepi', 'sunyi', 'adem', 'nyaman'],
-                'sedang': ['normal', 'biasa', 'standard'],
-                'berisik': ['ramai', 'bising', 'ribut']
+            'dinding': {
+                'bata ringan': ['hebel', 'bata ringan', 'bata putih', 'dinding ringan'],
+                'bata merah': ['bata merah', 'bata konvensional', 'bata tradisional'],
+                'batako': ['batako', 'blok semen', 'dinding batako']
             },
-            'lingkungan': {
-                'bersih': ['rapi', 'terawat', 'indah', 'asri'],
-                'setengah kotor': ['lumayan', 'cukup', 'standard'],
-                'kotor': ['kumuh', 'jorok', 'berantakan']
+            'pondasi': {
+                'fondasi beton': ['fondasi beton', 'beton bertulang', 'pondasi kuat', 'cakar ayam'],
+                'batu kali': ['batu kali', 'pondasi batu', 'batu kali'],
+                'batu gunung': ['batu gunung', 'pondasi tradisional', 'batu alam']
             },
-            'keamanan': {
-                'aman': ['safe', 'secure', 'terjamin'],
-                'cukup': ['moderate', 'lumayan', 'biasa'],
-                'rawan': ['danger', 'unsafe', 'berbahaya']
+            'listrik': {
+                'PLN 2200 W': ['listrik besar', '2200 watt', 'daya besar', 'listrik kuat'],
+                'PLN 1300 W': ['listrik sedang', '1300 watt', 'daya sedang'],
+                'PLN 900 W': ['listrik kecil', '900 watt', 'daya standar', 'listrik dasar']
+            },
+            'sumber_air': {
+                'PDAM': ['air pdam', 'air ledeng', 'air kota', 'air bersih'],
+                'sumur bor': ['sumur bor', 'air dalam', 'sumur artesis'],
+                'sumur': ['sumur', 'air sumur', 'sumur tradisional'],
+                'sumur got': ['sumur got', 'air dangkal', 'sumur biasa']
             }
         }
         
         # Property type mappings
         self.property_types = {
-            'rumah': ['house', 'home', 'hunian', 'tempat tinggal'],
-            'apartemen': ['apartment', 'apt', 'flat', 'unit'],
+            'rumah': ['house', 'home', 'hunian', 'tempat tinggal', 'residence'],
+            'apartemen': ['apartment', 'apt', 'flat', 'unit', 'studio'],
             'townhouse': ['townhouse', 'cluster', 'rumah susun'],
             'ruko': ['ruko', 'rumah toko', 'shop house']
         }
+        
+        # Developer reputation scores
+        self.developer_reputation = {
+            'PT. Elite Developer': 10,
+            'PT. Permata Nusantara': 9,
+            'PT. Cahaya Properti': 8,
+            'PT. Anugrah Pratama Gowa': 7,
+            'PT. Bukit Sejahtera': 7,
+            'PT. Mawar Properti': 6,
+            'PT. Cendana Properti': 6,
+            'PT. Studio Properti': 5
+        }
     
     def calculate_property_score(self, property, parsed_query: Dict, 
-                               original_query: str, context: Dict = None) -> Tuple[int, Dict]:
+                               original_query: str, context: Dict = None) -> Tuple[int, str, Dict]:
         """
         Hitung skor properti dengan multi-dimensional scoring
-        Returns: (score 0-100, scoring_breakdown)
+        Returns: (score 0-100, match_type, scoring_breakdown)
         """
         scoring_breakdown = {
             'dimensions': {},
@@ -88,10 +141,8 @@ class IntelligentScoringEngine:
         total_score = 0
         max_possible = 0
         
-        # 1. ATTRIBUTE MATCHING (Exact + Semantic)
-        attr_score, attr_details = self._calculate_attribute_score(
-            property, parsed_query['filters']
-        )
+        # 1. ATTRIBUTE MATCHING (Exact + Hierarchical)
+        attr_score, attr_details = self._calculate_attribute_score(property, parsed_query['filters'])
         total_score += attr_score * (self.weights['attribute_exact'] / 100)
         max_possible += self.weights['attribute_exact']
         
@@ -102,9 +153,7 @@ class IntelligentScoringEngine:
         }
         
         # 2. SEMANTIC ATTRIBUTE MATCHING
-        semantic_score, semantic_details = self._calculate_semantic_score(
-            property, parsed_query, original_query
-        )
+        semantic_score, semantic_details = self._calculate_semantic_score(property, parsed_query, original_query)
         total_score += semantic_score * (self.weights['attribute_semantic'] / 100)
         max_possible += self.weights['attribute_semantic']
         
@@ -115,9 +164,7 @@ class IntelligentScoringEngine:
         }
         
         # 3. PROPERTY TYPE MATCHING
-        type_score, type_details = self._calculate_property_type_score(
-            property, parsed_query, original_query
-        )
+        type_score, type_details = self._calculate_property_type_score(property, parsed_query, original_query)
         total_score += type_score * (self.weights['property_type'] / 100)
         max_possible += self.weights['property_type']
         
@@ -128,9 +175,7 @@ class IntelligentScoringEngine:
         }
         
         # 4. LOCATION MATCHING
-        location_score, location_details = self._calculate_location_score(
-            property, parsed_query
-        )
+        location_score, location_details = self._calculate_location_score(property, parsed_query)
         total_score += location_score * (self.weights['location'] / 100)
         max_possible += self.weights['location']
         
@@ -141,9 +186,7 @@ class IntelligentScoringEngine:
         }
         
         # 5. PRICE PROXIMITY
-        price_score, price_details = self._calculate_price_score(
-            property, parsed_query
-        )
+        price_score, price_details = self._calculate_price_score(property, parsed_query)
         total_score += price_score * (self.weights['price_proximity'] / 100)
         max_possible += self.weights['price_proximity']
         
@@ -154,9 +197,7 @@ class IntelligentScoringEngine:
         }
         
         # 6. TEXT RELEVANCE
-        text_score, text_details = self._calculate_text_score(
-            property, original_query
-        )
+        text_score, text_details = self._calculate_text_score(property, original_query)
         total_score += text_score * (self.weights['text_relevance'] / 100)
         max_possible += self.weights['text_relevance']
         
@@ -167,27 +208,26 @@ class IntelligentScoringEngine:
         }
         
         # 7. COMPLETENESS BONUS (Bonus jika banyak atribut yang cocok)
-        completeness_bonus = self._calculate_completeness_bonus(
-            property, parsed_query['filters']
-        )
+        completeness_bonus = self._calculate_completeness_bonus(property, parsed_query['filters'])
         total_score += completeness_bonus * (self.weights['completeness'] / 100)
         
         if completeness_bonus > 0:
             scoring_breakdown['bonuses'].append({
                 'type': 'completeness',
                 'score': completeness_bonus,
-                'reason': f'Match {len(attr_details.get("exact_matches", []))} dari {len(parsed_query["filters"].get("attributes", {}))} atribut'
+                'reason': f'Match {len(attr_details.get("exact_matches", []))} atribut'
             })
         
-        # 8. POPULARITY (gunakan dari context jika ada)
-        if context and 'popularity' in context:
-            pop_score = min(context['popularity'] * 5, 5)  # Maks 5 poin
-            total_score += pop_score * (self.weights['popularity'] / 100)
-            scoring_breakdown['dimensions']['popularity'] = {
-                'score': pop_score,
-                'weight': self.weights['popularity']
-            }
-            max_possible += self.weights['popularity']
+        # 8. DEVELOPER REPUTATION BONUS
+        dev_bonus = self._calculate_developer_bonus(property)
+        total_score += dev_bonus
+        
+        if dev_bonus > 0:
+            scoring_breakdown['bonuses'].append({
+                'type': 'developer_reputation',
+                'score': dev_bonus,
+                'reason': 'Developer ternama'
+            })
         
         # 9. PROGRESSIVE BONUS (semakin banyak match, bonus semakin besar)
         progressive_bonus = self._calculate_progressive_bonus(scoring_breakdown)
@@ -197,18 +237,12 @@ class IntelligentScoringEngine:
             scoring_breakdown['bonuses'].append({
                 'type': 'progressive',
                 'score': progressive_bonus,
-                'reason': 'Bonus untuk multiple dimension matches'
+                'reason': 'Multiple dimension matches'
             })
         
-        # Normalize to 0-100 scale
-        if max_possible > 0:
-            normalized_score = (total_score / max_possible) * 100
-        else:
-            normalized_score = 0
-        
-        # Apply penalties jika ada
+        # 10. APPLY PENALTIES
         penalties = self._calculate_penalties(property, parsed_query)
-        final_score = max(0, normalized_score - penalties)
+        total_score = max(0, total_score - penalties)
         
         if penalties > 0:
             scoring_breakdown['penalties'].append({
@@ -217,32 +251,38 @@ class IntelligentScoringEngine:
                 'reason': 'Attribute mismatch penalties'
             })
         
+        # Normalize to 0-100 scale
+        if max_possible > 0:
+            normalized_score = (total_score / max_possible) * 100
+        else:
+            normalized_score = 0
+        
         # Determine match type
-        match_type = self._determine_match_type(final_score, scoring_breakdown)
+        match_type = self._determine_match_type(normalized_score, scoring_breakdown)
         
         # Add overall match reasons
         scoring_breakdown['match_reasons'] = self._extract_match_reasons(scoring_breakdown)
         
-        return min(100, int(final_score)), match_type, scoring_breakdown
+        return min(100, int(normalized_score)), match_type, scoring_breakdown
     
     def _calculate_attribute_score(self, property, filters: Dict) -> Tuple[int, Dict]:
-        """Hitung skor untuk exact attribute matches dengan fuzzy matching"""
+        """Hitung skor untuk exact dan hierarchical attribute matches"""
         property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
         requested_attrs = filters.get('attributes', {})
         
         if not requested_attrs:
-            return 0, {'exact_matches': [], 'partial_matches': []}
+            return 0, {'exact_matches': [], 'hierarchical_matches': [], 'total_score': 0, 'max_score': 35}
         
         exact_matches = []
-        partial_matches = []
+        hierarchical_matches = []
         total_score = 0
-        max_score = 40
+        max_score = 35
         
         for attr_name, requested_value in requested_attrs.items():
             if attr_name in property_attrs:
                 property_value = property_attrs[attr_name]
                 
-                # Exact match
+                # 1. Exact match (prioritas tertinggi)
                 if property_value == requested_value:
                     exact_matches.append({
                         'attribute': attr_name,
@@ -252,7 +292,7 @@ class IntelligentScoringEngine:
                     })
                     total_score += 10
                 
-                # Hierarchical match (fuzzy)
+                # 2. Hierarchical match (jika ada dalam hierarchy)
                 elif attr_name in self.value_hierarchies:
                     hierarchy = self.value_hierarchies[attr_name]
                     
@@ -261,16 +301,19 @@ class IntelligentScoringEngine:
                         prop_idx = hierarchy['values'].index(property_value)
                         
                         # Hitung similarity berdasarkan posisi hierarki
-                        diff = abs(hierarchy['weights'][req_idx] - hierarchy['weights'][prop_idx])
-                        similarity = 1.0 - diff
+                        req_weight = hierarchy['weights'][req_idx]
+                        prop_weight = hierarchy['weights'][prop_idx]
+                        
+                        # Skor berdasarkan kedekatan hierarki
+                        similarity = 1.0 - abs(req_weight - prop_weight)
                         
                         if similarity >= 0.5:  # Minimal 50% similar
-                            match_score = similarity * 7  # Maks 7 poin untuk near match
-                            partial_matches.append({
+                            match_score = similarity * 8  # Maks 8 poin untuk hierarchical match
+                            hierarchical_matches.append({
                                 'attribute': attr_name,
                                 'requested': requested_value,
                                 'actual': property_value,
-                                'match_level': 'near',
+                                'match_level': 'hierarchical',
                                 'similarity': similarity,
                                 'score': match_score
                             })
@@ -281,7 +324,7 @@ class IntelligentScoringEngine:
         
         return int(total_score), {
             'exact_matches': exact_matches,
-            'partial_matches': partial_matches,
+            'hierarchical_matches': hierarchical_matches,
             'total_score': total_score,
             'max_score': max_score
         }
@@ -293,7 +336,7 @@ class IntelligentScoringEngine:
         
         semantic_matches = []
         total_score = 0
-        max_score = 30
+        max_score = 25
         
         # Check for semantic keywords in query
         for attr_name, attr_value in property_attrs.items():
@@ -311,19 +354,25 @@ class IntelligentScoringEngine:
                                 'value': attr_value,
                                 'synonym': synonym,
                                 'match_level': 'semantic',
-                                'score': 8  # 8 poin per semantic match
+                                'score': 7  # 7 poin per semantic match
                             })
-                            total_score += 8
+                            total_score += 7
                             break
         
-        # Also check property description and name for semantic matches
+        # Check for technical terms in property description and name
         search_text = f"{property.name} {property.description}".lower()
-        semantic_keywords = ['bagus', 'baik', 'indah', 'asri', 'nyaman', 'aman', 'tenang']
         
-        for keyword in semantic_keywords:
+        # List of technical keywords to look for
+        technical_keywords = [
+            'baja ringan', 'hebel', 'marmer', 'granit', 'parket',
+            'fondasi beton', 'cakar ayam', 'plafon gypsum',
+            'kloset duduk', 'air pdam', 'listrik 2200'
+        ]
+        
+        for keyword in technical_keywords:
             if keyword in query_lower and keyword in search_text:
                 semantic_matches.append({
-                    'attribute': 'general',
+                    'attribute': 'technical',
                     'keyword': keyword,
                     'match_level': 'semantic',
                     'score': 5
@@ -349,7 +398,7 @@ class IntelligentScoringEngine:
         if requested_type:
             # Exact type match from filters
             if requested_type.lower() in property_name_lower:
-                return 20, {'match': 'exact', 'type': requested_type}
+                return 15, {'match': 'exact', 'type': requested_type}
         
         # Check for property type keywords in query
         for prop_type, synonyms in self.property_types.items():
@@ -360,12 +409,14 @@ class IntelligentScoringEngine:
                 if keyword in query_lower:
                     # Check if property matches this type
                     if prop_type in property_name_lower:
-                        return 15, {'match': 'semantic', 'type': prop_type, 'keyword': keyword}
+                        return 10, {'match': 'semantic', 'type': prop_type, 'keyword': keyword}
         
-        # Partial match (e.g., "rumah" in property name when query is generic)
-        if not requested_type and any(word in query_lower for word in ['rumah', 'apartemen', 'properti']):
-            # Generic property mention in query
-            return 10, {'match': 'generic', 'reason': 'Generic property mention'}
+        # Check for cluster/residence patterns
+        if 'cluster' in query_lower and 'cluster' in property_name_lower:
+            return 8, {'match': 'cluster', 'reason': 'Cluster property'}
+        
+        if 'residence' in query_lower and 'residence' in property_name_lower:
+            return 8, {'match': 'residence', 'reason': 'Residence property'}
         
         return 0, {'match': 'none'}
     
@@ -381,17 +432,19 @@ class IntelligentScoringEngine:
         if requested_location.lower() in property_location:
             return 15, {'match': 'exact', 'location': requested_location}
         
-        # Partial location match (e.g., "makassar" in location)
-        location_keywords = {
+        # Partial location match
+        location_mappings = {
             'makassar': ['makasar', 'mks', 'kota makassar'],
+            'gowa': ['kabupaten gowa', 'sungguminasa'],
             'panakkukang': ['panakukang', 'pnk'],
-            'btp': ['batua', 'tanjung batu'],
-            'tamalate': ['tamalate'],
-            'mariso': ['mariso'],
-            'rappocini': ['rappocini']
+            'tallo': ['tallo', 'utara makassar'],
+            'biringkanaya': ['biringkanaya', 'timur makassar'],
+            'jenetallasa': ['jenetallasa', 'jl residence'],
+            'bontomarannu': ['bontomarannu', 'gowa utara'],
+            'sudirman': ['sudirman', 'pusat makassar']
         }
         
-        for loc, keywords in location_keywords.items():
+        for loc, keywords in location_mappings.items():
             if requested_location.lower() == loc:
                 # Check if any related keyword appears in property location
                 for keyword in keywords:
@@ -412,20 +465,23 @@ class IntelligentScoringEngine:
             return 0, {'match': 'none'}
         
         target_price = price_filter.get('value')
-        operator = price_filter.get('operator', '=')
+        operator = price_filter.get('operator', '≈')
         
         if not target_price:
             return 0, {'match': 'none'}
         
         # Calculate price ratio (how close the price is to target)
-        price_ratio = min(property.price, target_price) / max(property.price, target_price)
+        if target_price > 0:
+            price_ratio = min(property.price, target_price) / max(property.price, target_price)
+        else:
+            return 0, {'match': 'none'}
         
         # Different scoring based on operator
         if operator == '=' or operator == '≈':
             # Exact or approximate match
             if operator == '≈':
-                # For approximate, accept within 20%
-                margin = target_price * 0.2
+                # For approximate, accept within 25%
+                margin = target_price * 0.25
                 if abs(property.price - target_price) <= margin:
                     score = int(price_ratio * 10)  # Up to 10 points
                     return score, {
@@ -442,7 +498,7 @@ class IntelligentScoringEngine:
             # Maximum price
             if property.price <= target_price:
                 # Bonus for being well under the max
-                if property.price <= target_price * 0.8:
+                if property.price <= target_price * 0.75:
                     return 10, {'match': 'under_max', 'ratio': price_ratio}
                 else:
                     return 7, {'match': 'at_max', 'ratio': price_ratio}
@@ -451,7 +507,7 @@ class IntelligentScoringEngine:
             # Minimum price
             if property.price >= target_price:
                 # Bonus for being well over the min
-                if property.price >= target_price * 1.2:
+                if property.price >= target_price * 1.25:
                     return 10, {'match': 'over_min', 'ratio': price_ratio}
                 else:
                     return 7, {'match': 'at_min', 'ratio': price_ratio}
@@ -463,8 +519,8 @@ class IntelligentScoringEngine:
         search_text = f"{property.name} {property.location} {property.description}".lower()
         query_lower = query.lower()
         
-        # Tokenize and remove stopwords
-        stopwords = {'yang', 'di', 'dan', 'untuk', 'dengan', 'pada', 'ke', 'dari', 'apa'}
+        # Remove stopwords
+        stopwords = {'yang', 'di', 'dan', 'untuk', 'dengan', 'pada', 'ke', 'dari', 'apa', 'yang', 'nya'}
         query_tokens = [word for word in query_lower.split() if word not in stopwords and len(word) > 2]
         
         matches = []
@@ -473,23 +529,23 @@ class IntelligentScoringEngine:
         for token in query_tokens:
             if token in search_text:
                 matches.append(token)
-                total_score += 1  # 1 point per matching word
+                total_score += 2  # 2 points per matching word
         
-        # Bonus for longer matches or exact phrases
-        if len(matches) >= 2:
+        # Bonus for exact phrase matches
+        if len(query_tokens) >= 2:
             # Check for consecutive word matches
             for i in range(len(query_tokens) - 1):
                 phrase = f"{query_tokens[i]} {query_tokens[i+1]}"
                 if phrase in search_text:
-                    total_score += 2  # Bonus for phrase match
+                    total_score += 3  # Bonus for phrase match
         
-        # Cap at 5 points
-        total_score = min(total_score, 5)
+        # Cap at 8 points
+        total_score = min(total_score, 8)
         
         return total_score, {
             'matches': matches,
             'total_score': total_score,
-            'max_score': 5
+            'max_score': 8
         }
     
     def _calculate_completeness_bonus(self, property, filters: Dict) -> int:
@@ -501,23 +557,45 @@ class IntelligentScoringEngine:
             return 0
         
         # Count matches
-        exact_matches = 0
+        matches = 0
         for attr_name, requested_value in requested_attrs.items():
-            if attr_name in property_attrs and property_attrs[attr_name] == requested_value:
-                exact_matches += 1
+            if attr_name in property_attrs:
+                property_value = property_attrs[attr_name]
+                
+                # Exact match
+                if property_value == requested_value:
+                    matches += 1
+                # Hierarchical match (count as partial)
+                elif attr_name in self.value_hierarchies:
+                    hierarchy = self.value_hierarchies[attr_name]
+                    if requested_value in hierarchy['values'] and property_value in hierarchy['values']:
+                        req_idx = hierarchy['values'].index(requested_value)
+                        prop_idx = hierarchy['values'].index(property_value)
+                        if abs(req_idx - prop_idx) <= 1:  # Adjacent in hierarchy
+                            matches += 0.5
         
         # Calculate match ratio
-        match_ratio = exact_matches / len(requested_attrs) if requested_attrs else 0
+        match_ratio = matches / len(requested_attrs) if requested_attrs else 0
         
-        # Progressive bonus: semakin complete, bonus semakin besar
-        if match_ratio == 1.0:
-            return 10  # All attributes match
+        # Progressive bonus
+        if match_ratio >= 1.0:
+            return 12  # All attributes match perfectly
         elif match_ratio >= 0.75:
-            return 7   # 75% match
+            return 9   # 75% match
         elif match_ratio >= 0.5:
-            return 5   # 50% match
+            return 6   # 50% match
         elif match_ratio >= 0.25:
             return 3   # 25% match
+        
+        return 0
+    
+    def _calculate_developer_bonus(self, property) -> int:
+        """Bonus berdasarkan reputasi developer"""
+        property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
+        
+        developer = property_attrs.get('nama_developer', '')
+        if developer in self.developer_reputation:
+            return self.developer_reputation[developer]
         
         return 0
     
@@ -536,8 +614,6 @@ class IntelligentScoringEngine:
             return 5
         elif dimensions_with_score >= 3:
             return 3
-        elif dimensions_with_score >= 2:
-            return 2
         
         return 0
     
@@ -549,16 +625,16 @@ class IntelligentScoringEngine:
         # Check for "must not have" attributes
         for attr_name in parsed_query['filters'].get('must_not_have', []):
             if attr_name in property_attrs:
-                penalties += 15  # Penalty for having forbidden attribute
+                penalties += 20  # Heavy penalty for forbidden attribute
         
-        # Check for opposite values (e.g., requested "bersih" but property has "kotor")
+        # Check for opposite values in hierarchies
         requested_attrs = parsed_query['filters'].get('attributes', {})
         
         for attr_name, requested_value in requested_attrs.items():
             if attr_name in property_attrs:
                 property_value = property_attrs[attr_name]
                 
-                # Check if values are opposite in hierarchy
+                # Check if values are opposite ends of hierarchy
                 if attr_name in self.value_hierarchies:
                     hierarchy = self.value_hierarchies[attr_name]
                     
@@ -567,21 +643,30 @@ class IntelligentScoringEngine:
                         prop_idx = hierarchy['values'].index(property_value)
                         
                         # Penalize if opposite ends of spectrum
-                        if abs(req_idx - prop_idx) >= 2:  # e.g., "bersih" vs "kotor"
-                            penalties += 10
+                        if abs(req_idx - prop_idx) >= 2:  # e.g., "mewah" vs "sederhana"
+                            penalties += 15
         
         return penalties
     
     def _determine_match_type(self, score: int, scoring_breakdown: Dict) -> str:
         """Tentukan tipe match berdasarkan skor dan breakdown"""
-        if score >= 80:
-            return 'exact'
-        elif score >= 60:
-            return 'strong_partial'
-        elif score >= 40:
+        # Count exact attribute matches
+        exact_matches = 0
+        attr_data = scoring_breakdown['dimensions'].get('attributes', {})
+        if 'details' in attr_data:
+            exact_matches = len(attr_data['details'].get('exact_matches', []))
+        
+        # Determine match type
+        if score >= 85:
+            return 'excellent'
+        elif score >= 70:
+            return 'very_good'
+        elif score >= 50:
+            return 'good'
+        elif score >= 30:
             return 'partial'
-        elif score >= 20:
-            return 'weak_partial'
+        elif score >= 10:
+            return 'weak'
         else:
             return 'recommended'
     
@@ -589,7 +674,7 @@ class IntelligentScoringEngine:
         """Extract alasan match untuk ditampilkan ke user"""
         reasons = []
         
-        # Extract from attribute matches
+        # 1. Attribute matches
         attr_data = scoring_breakdown['dimensions'].get('attributes', {})
         if attr_data.get('score', 0) > 0:
             details = attr_data.get('details', {})
@@ -597,38 +682,54 @@ class IntelligentScoringEngine:
             for match in details.get('exact_matches', []):
                 reasons.append(f"{match['attribute']}: {match['value']}")
             
-            for match in details.get('partial_matches', []):
+            for match in details.get('hierarchical_matches', []):
                 reasons.append(f"{match['attribute']}: {match['actual']} (mendekati {match['requested']})")
         
-        # Extract from semantic matches
+        # 2. Semantic matches
         semantic_data = scoring_breakdown['dimensions'].get('semantic', {})
         if semantic_data.get('score', 0) > 0:
             details = semantic_data.get('details', {})
             
             for match in details.get('semantic_matches', []):
-                if match['attribute'] != 'general':
+                if match['attribute'] != 'technical':
                     reasons.append(f"{match['attribute']}: {match['value']}")
         
-        # Add property type match
-        type_data = scoring_breakdown['dimensions'].get('property_type', {})
-        if type_data.get('score', 0) > 0:
-            details = type_data.get('details', {})
-            if details.get('match') != 'none':
-                reasons.append(f"Tipe: {details.get('type', 'properti')}")
-        
-        # Add location match
+        # 3. Location match
         loc_data = scoring_breakdown['dimensions'].get('location', {})
         if loc_data.get('score', 0) > 0:
             details = loc_data.get('details', {})
             if details.get('match') != 'none':
-                reasons.append(f"Lokasi: {details.get('location', details.get('found', 'cocok'))}")
+                reasons.append(f"Lokasi: {details.get('location', details.get('found', 'sesuai'))}")
         
-        # Add bonuses
+        # 4. Property type match
+        type_data = scoring_breakdown['dimensions'].get('property_type', {})
+        if type_data.get('score', 0) > 0:
+            details = type_data.get('details', {})
+            if details.get('match') != 'none':
+                reasons.append(f"Tipe properti: {details.get('type', 'sesuai')}")
+        
+        # 5. Price match
+        price_data = scoring_breakdown['dimensions'].get('price', {})
+        if price_data.get('score', 0) > 0:
+            details = price_data.get('details', {})
+            if details.get('match') != 'none':
+                reasons.append("Harga sesuai")
+        
+        # 6. Add bonuses reasons
         for bonus in scoring_breakdown.get('bonuses', []):
             if bonus['type'] == 'completeness':
                 reasons.append("Banyak kriteria cocok")
+            elif bonus['type'] == 'developer_reputation':
+                reasons.append("Developer ternama")
             elif bonus['type'] == 'progressive':
-                reasons.append("Multiple dimension match")
+                reasons.append("Multiple kriteria terpenuhi")
         
-        # Limit to top reasons
-        return reasons[:5]
+        # Limit to top reasons and ensure uniqueness
+        unique_reasons = []
+        seen = set()
+        for reason in reasons:
+            if reason not in seen:
+                unique_reasons.append(reason)
+                seen.add(reason)
+        
+        return unique_reasons[:5]

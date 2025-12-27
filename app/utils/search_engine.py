@@ -1,24 +1,30 @@
-# app/utils/search_engine.py - PATTERN-BASED VERSION
+# app/utils/search_engine.py - ENHANCED FOR TECHNICAL PROPERTY ATTRIBUTES
 import re
 import json
 import random
 import hashlib
 from datetime import datetime, timedelta
 import Levenshtein
-from typing import Dict, List, Tuple, Optional, Callable
-from app.models import db, Property, AttributeType, PropertyAttribute, SearchHistory,ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
+from typing import Dict, List, Tuple, Optional, Callable, Any
+from app.models import db, Property, AttributeType, PropertyAttribute, SearchHistory, ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
 from .scoring_engine import IntelligentScoringEngine
 
-# app/utils/search_engine.py - VERSION WITH LEARNING
+
 class SmartSearchEngine:
     def __init__(self):
         self.threshold = 85
         self.pattern_handlers = []
         self.semantic_mappings = {}
+        self.technical_mappings = {}
         self.search_history = []
         self.session_id = self._generate_session_id()
         
-        # Tambah scoring engine
+        # Initialize attributes BEFORE _load_data
+        self.negations = []
+        self.comparators = {}
+        self.default_synonyms = {}
+        
+        # Initialize scoring engine
         self.scoring_engine = IntelligentScoringEngine()
         
         # Learning parameters
@@ -38,43 +44,74 @@ class SmartSearchEngine:
         """Load semua data yang diperlukan untuk pencarian"""
         try:
             self.attribute_types = {at.name: at for at in AttributeType.query.all()}
-            self._load_default_synonyms()
-            self._load_learned_synonyms()  # Load learned synonyms dari database
+            self._load_default_synonyms()  # Ini akan set self.negations dan self.comparators
+            self._load_learned_synonyms()
             self._load_semantic_mappings()
+            self._load_technical_mappings()
             self._load_search_history()
-            self._load_popular_patterns()  # Load pola pencarian yang sering digunakan
+            self._load_popular_patterns()
+            
+            print(f"Loaded {len(self.attribute_types)} attribute types")
+            print(f"Loaded {len(self.semantic_mappings)} semantic mappings")
+            print(f"Loaded {len(self.technical_mappings)} technical mappings")
+            
         except Exception as e:
             print(f"Error loading data: {e}")
             self.attribute_types = {}
             self.default_synonyms = {}
             self.learned_synonyms = {}
             self.semantic_mappings = {}
+            self.technical_mappings = {}
             self.search_history = []
             self.popular_patterns = []
     
     def _load_default_synonyms(self):
-        """Sinonim default untuk bahasa Indonesia property"""
+        """Sinonim default untuk bahasa Indonesia properti (diperbarui)"""
         self.default_synonyms = {
-            'banjir': ['air', 'genangan', 'kebanjiran', 'terendam'],
-            'tidak banjir': ['bebas banjir', 'aman banjir', 'kering'],
-            'rawan banjir': ['sering banjir', 'langganan banjir'],
-            
-            'tenang': ['sepi', 'sunyi', 'adem', 'tidak berisik'],
-            'berisik': ['ramai', 'bising', 'hiruk pikuk'],
-            
-            'makassar': ['makasar', 'mks'],
+            # Lokasi
+            'makassar': ['makasar', 'mks', 'kota makassar'],
+            'gowa': ['kabupaten gowa', 'sungguminasa'],
             'panakkukang': ['panakukang', 'pnk'],
-            'btp': ['batua', 'tanjung batu'],
+            'tallo': ['tallo', 'utara makassar'],
+            'biringkanaya': ['biringkanaya', 'timur makassar'],
+            'jenetallasa': ['jenetallasa', 'jl', 'jl residence'],
             
-            'bersih': ['rapi', 'terawat', 'indah', 'asri'],
-            'kotor': ['kumuh', 'jorok', 'berantakan'],
+            # Tipe properti
+            'rumah': ['house', 'hunian', 'tempat tinggal', 'home'],
+            'apartemen': ['apart', 'apt', 'flat', 'unit'],
+            'townhouse': ['town home', 'rumah kota'],
+            'cluster': ['perumahan', 'komplek', 'perum'],
+            
+            # Developer
+            'developer': ['pengembang', 'kontraktor', 'builder'],
+            
+            # Material umum
+            'keramik': ['keramik lantai', 'lantai keramik', 'tegel'],
+            'marmer': ['marmer', 'lantai marmer', 'granit'],
+            'ubin': ['ubin', 'lantai ubin'],
+            'parket': ['parket', 'kayu parket', 'lantai kayu'],
+            
+            # Kualitas
+            'mewah': ['luxury', 'premium', 'eksklusif', 'high-end'],
+            'standard': ['standar', 'biasa', 'normal'],
+            'sederhana': ['sederhana', 'simple', 'minimalis'],
+            
+            # Kamar
+            'kamar tidur': ['kamar', 'bedroom', 'k tidur', 'kt'],
+            'kamar mandi': ['km', 'bathroom', 'toilet', 'wc'],
+            
+            # Carport & parkir
+            'carport': ['garasi', 'parkiran', 'tempat parkir', 'garasi mobil'],
+            'mobil': ['car', 'kendaraan', 'automobile'],
         }
         
-        self.negations = ['tidak', 'bukan', 'jangan', 'tanpa', 'anti']
+        # Initialize negations and comparators HERE
+        self.negations = ['tidak', 'bukan', 'jangan', 'tanpa', 'anti', 'non', 'tdk']
         self.comparators = {
-            'kurang': '<', 'lebih': '>', 'dibawah': '<', 'diatas': '>',
-            'sekitar': '≈', 'max': '<=', 'min': '>=',
-            'termahal': 'top_price', 'termurah': 'bottom_price'
+            'kurang': '<', 'lebih': '>', 'dibawah': '<', 'di bawah': '<',
+            'diatas': '>', 'di atas': '>', 'sekitar': '≈', 'max': '<=',
+            'min': '>=', 'termahal': 'top_price', 'termurah': 'bottom_price',
+            'paling': 'superlative', 'terbesar': 'max_size', 'terkecil': 'min_size'
         }
     
     def _load_learned_synonyms(self):
@@ -89,7 +126,6 @@ class SmartSearchEngine:
                 if syn.original_word not in self.learned_synonyms:
                     self.learned_synonyms[syn.original_word] = []
                 
-                # Tambahkan dengan confidence sebagai weight
                 self.learned_synonyms[syn.original_word].append({
                     'word': syn.synonym_word,
                     'confidence': syn.confidence,
@@ -103,49 +139,251 @@ class SmartSearchEngine:
             self.learned_synonyms = {}
     
     def _load_semantic_mappings(self):
-        """Load mapping kata sifat ke atribut spesifik"""
+        """Mapping kata sifat ke atribut spesifik (diperbarui)"""
         self.semantic_mappings = {
-            # Keamanan
-            'aman': ('keamanan', 'aman'),
-            'aman sekali': ('keamanan', 'aman'),
-            'sangat aman': ('keamanan', 'aman'),
-            'keamanan tinggi': ('keamanan', 'aman'),
+            # Kualitas umum
+            'mewah': ('quality', 'mewah'),
+            'luxury': ('quality', 'mewah'),
+            'premium': ('quality', 'mewah'),
+            'eksklusif': ('quality', 'mewah'),
             
-            # Lingkungan
-            'bersih': ('lingkungan', 'bersih'),
-            'bersih sekali': ('lingkungan', 'bersih'),
-            'sangat bersih': ('lingkungan', 'bersih'),
-            'lingkungan bagus': ('lingkungan', 'bersih'),
-            'lingkungan baik': ('lingkungan', 'bersih'),
-            'lingkungan indah': ('lingkungan', 'bersih'),
-            'bagus': ('lingkungan', 'bersih'),
-            'yang bagus': ('lingkungan', 'bersih'),
-            'yg bagus': ('lingkungan', 'bersih'),
-            'lingkungannya': ('lingkungan', 'bersih'),
-            'kondisi bagus': ('lingkungan', 'bersih'),
+            'standard': ('quality', 'standard'),
+            'biasa': ('quality', 'standard'),
+            'normal': ('quality', 'standard'),
             
-            # Suara
-            'tenang': ('suara', 'tenang'),
-            'sunyi': ('suara', 'tenang'),
-            'sepi': ('suara', 'tenang'),
-            'tidak berisik': ('suara', 'tenang'),
-            'anti bising': ('suara', 'tenang'),
-            'tidak bising': ('suara', 'tenang'),
-            'tdk berisik': ('suara', 'tenang'),
+            'sederhana': ('quality', 'sederhana'),
+            'simple': ('quality', 'sederhana'),
+            'minimalis': ('quality', 'sederhana'),
+            'hemat': ('quality', 'sederhana'),
             
-            'berisik': ('suara', 'berisik'),
-            'ramai': ('suara', 'berisik'),
-            'bising': ('suara', 'berisik'),
+            # Ukuran rumah
+            'besar': ('tipe_rumah', '60/120'),
+            'luas': ('tipe_rumah', '60/120'),
+            'rumah besar': ('tipe_rumah', '60/120'),
             
-            # Banjir
-            'bebas banjir': ('banjir', 'bebas'),
-            'tidak banjir': ('banjir', 'bebas'),
-            'aman banjir': ('banjir', 'bebas'),
-            'anti banjir': ('banjir', 'bebas'),
+            'sedang': ('tipe_rumah', '45/90'),
+            'medium': ('tipe_rumah', '45/90'),
             
-            'rawan banjir': ('banjir', 'rawan'),
-            'sering banjir': ('banjir', 'rawan'),
-            'daerah banjir': ('banjir', 'rawan'),
+            'kecil': ('tipe_rumah', '36/72'),
+            'compact': ('tipe_rumah', '36/72'),
+            'rumah kecil': ('tipe_rumah', '36/72'),
+            
+            # Material - prioritas tinggi
+            'lantai keramik': ('material_lantai', 'keramik'),
+            'keramik': ('material_lantai', 'keramik'),
+            
+            'lantai marmer': ('material_lantai', 'marmer'),
+            'marmer': ('material_lantai', 'marmer'),
+            'granit': ('material_lantai', 'marmer'),
+            
+            'lantai parket': ('material_lantai', 'parket'),
+            'parket': ('material_lantai', 'parket'),
+            'kayu': ('material_lantai', 'parket'),
+            
+            'lantai ubin': ('material_lantai', 'ubin'),
+            'ubin': ('material_lantai', 'ubin'),
+            
+            # Pondasi
+            'pondasi kuat': ('pondasi', 'fondasi beton'),
+            'pondasi beton': ('pondasi', 'fondasi beton'),
+            'beton': ('pondasi', 'fondasi beton'),
+            
+            'pondasi batu': ('pondasi', 'batu kali'),
+            'batu kali': ('pondasi', 'batu kali'),
+            'pondasi tradisional': ('pondasi', 'batu gunung'),
+            
+            # Dinding
+            'dinding bata': ('dinding', 'bata merah'),
+            'bata merah': ('dinding', 'bata merah'),
+            'bata': ('dinding', 'bata merah'),
+            
+            'dinding ringan': ('dinding', 'bata ringan'),
+            'hebel': ('dinding', 'bata ringan'),
+            'bata ringan': ('dinding', 'bata ringan'),
+            
+            'batako': ('dinding', 'batako'),
+            'dinding batako': ('dinding', 'batako'),
+            
+            # Atap
+            'atap baja': ('rangka_atap', 'baja ringan'),
+            'baja ringan': ('rangka_atap', 'baja ringan'),
+            'atap modern': ('rangka_atap', 'baja ringan'),
+            
+            'atap kayu': ('rangka_atap', 'kayu'),
+            'kayu atap': ('rangka_atap', 'kayu'),
+            'atap tradisional': ('rangka_atap', 'kayu'),
+            
+            'genteng': ('penutup_atap', 'genteng tanah'),
+            'genteng tanah': ('penutup_atap', 'genteng tanah'),
+            'genteng klasik': ('penutup_atap', 'genteng tanah'),
+            
+            'genteng beton': ('penutup_atap', 'genteng beton'),
+            'genteng modern': ('penutup_atap', 'genteng beton'),
+            
+            'atap spandek': ('penutup_atap', 'spandek'),
+            'spandek': ('penutup_atap', 'spandek'),
+            'atap metal': ('penutup_atap', 'metal'),
+            
+            # Listrik
+            'listrik kecil': ('listrik', 'PLN 900 W'),
+            'listrik 900': ('listrik', 'PLN 900 W'),
+            '900 watt': ('listrik', 'PLN 900 W'),
+            
+            'listrik sedang': ('listrik', 'PLN 1300 W'),
+            'listrik 1300': ('listrik', 'PLN 1300 W'),
+            '1300 watt': ('listrik', 'PLN 1300 W'),
+            
+            'listrik besar': ('listrik', 'PLN 2200 W'),
+            'listrik 2200': ('listrik', 'PLN 2200 W'),
+            '2200 watt': ('listrik', 'PLN 2200 W'),
+            'listrik kuat': ('listrik', 'PLN 2200 W'),
+            
+            # Jalan
+            'jalan bagus': ('kondisi_jalan', 'beton'),
+            'jalan beton': ('kondisi_jalan', 'beton'),
+            'jalan mulus': ('kondisi_jalan', 'beton'),
+            
+            'jalan aspal': ('kondisi_jalan', 'aspal'),
+            'aspal': ('kondisi_jalan', 'aspal'),
+            
+            'jalan tanah': ('kondisi_jalan', 'sirtu'),
+            'jalan sirtu': ('kondisi_jalan', 'sirtu'),
+            'jalan biasa': ('kondisi_jalan', 'sirtu'),
+            
+            # Carport
+            'carport beton': ('jenis_carport', 'rabat beton'),
+            'carport paving': ('jenis_carport', 'paving'),
+            'carport batu': ('jenis_carport', 'batu'),
+            
+            # Air
+            'air pdam': ('sumber_air', 'PDAM'),
+            'air ledeng': ('sumber_air', 'PDAM'),
+            'air kota': ('sumber_air', 'PDAM'),
+            
+            'air sumur': ('sumber_air', 'sumur'),
+            'sumur': ('sumber_air', 'sumur'),
+            'sumur bor': ('sumber_air', 'sumur bor'),
+            
+            # Sanitair
+            'kloset duduk': ('sanitair', 'kloset duduk'),
+            'kloset modern': ('sanitair', 'kloset duduk'),
+            
+            'kloset jongkok': ('sanitair', 'kloset jongkok'),
+            'kloset tradisional': ('sanitair', 'kloset jongkok'),
+            
+            # Plafon
+            'plafon gypsum': ('plafon', 'gypsum'),
+            'gypsum': ('plafon', 'gypsum'),
+            'plafon modern': ('plafon', 'gypsum'),
+            
+            'plafon eternit': ('plafon', 'eternit'),
+            'eternit': ('plafon', 'eternit'),
+            'plafon standar': ('plafon', 'eternit'),
+            
+            'plafon pvc': ('plafon', 'PVC'),
+            'plafon plastik': ('plafon', 'PVC'),
+        }
+    
+    def _load_technical_mappings(self):
+        """Mapping untuk atribut teknis yang spesifik"""
+        self.technical_mappings = {
+            # Format: "attribute_name": {"display_name": "Display Name", "keywords": []}
+            "nama_developer": {
+                "display_name": "Nama Developer",
+                "keywords": ["developer", "pengembang", "kontraktor", "builder", "pt", "cv"]
+            },
+            "tipe_rumah": {
+                "display_name": "Tipe Rumah",
+                "keywords": ["tipe", "type", "ukuran rumah", "luas bangunan", "luas tanah"]
+            },
+            "pondasi": {
+                "display_name": "Pondasi",
+                "keywords": ["pondasi", "fondasi", "dasar rumah", "alas rumah"]
+            },
+            "material_lantai": {
+                "display_name": "Material Lantai",
+                "keywords": ["lantai", "floor", "material lantai", "jenis lantai"]
+            },
+            "ukuran_lantai": {
+                "display_name": "Ukuran Lantai (cm)",
+                "keywords": ["ukuran lantai", "size lantai", "dimensi lantai", "cm lantai"]
+            },
+            "dinding": {
+                "display_name": "Dinding",
+                "keywords": ["dinding", "wall", "tembok", "material dinding"]
+            },
+            "dinding_dicat": {
+                "display_name": "Dinding Sudah Dicat",
+                "keywords": ["dicat", "cat", "paint", "warna dinding", "finishing"]
+            },
+            "rangka_atap": {
+                "display_name": "Rangka Atap",
+                "keywords": ["rangka atap", "atap", "roof frame", "struktur atap"]
+            },
+            "penutup_atap": {
+                "display_name": "Penutup Atap",
+                "keywords": ["penutup atap", "genteng", "atap", "roof cover", "material atap"]
+            },
+            "kusen": {
+                "display_name": "Kusen",
+                "keywords": ["kusen", "frame", "bentuk jendela", "rangka jendela"]
+            },
+            "daun_pintu": {
+                "display_name": "Daun Pintu",
+                "keywords": ["daun pintu", "pintu", "door", "jenis pintu"]
+            },
+            "pintu_km": {
+                "display_name": "Pintu Kamar Mandi",
+                "keywords": ["pintu km", "pintu kamar mandi", "bathroom door", "pintu toilet"]
+            },
+            "rangka_plafon": {
+                "display_name": "Rangka Plafon",
+                "keywords": ["rangka plafon", "plafon", "ceiling frame", "struktur plafon"]
+            },
+            "plafon": {
+                "display_name": "Plafon",
+                "keywords": ["plafon", "ceiling", "langit-langit", "penutup plafon"]
+            },
+            "sanitair": {
+                "display_name": "Sanitair / Kloset",
+                "keywords": ["sanitair", "kloset", "toilet", "wc", "bathroom fixture"]
+            },
+            "sumber_air": {
+                "display_name": "Sumber Air Bersih",
+                "keywords": ["sumber air", "air bersih", "water source", "air minum"]
+            },
+            "listrik": {
+                "display_name": "Listrik",
+                "keywords": ["listrik", "electricity", "daya", "watt", "power"]
+            },
+            "kondisi_jalan": {
+                "display_name": "Kondisi Jalan",
+                "keywords": ["kondisi jalan", "jalan", "road", "access road", "akses jalan"]
+            },
+            "jumlah_kamar_tidur": {
+                "display_name": "Jumlah Kamar Tidur",
+                "keywords": ["kamar tidur", "bedroom", "jumlah kamar", "k tidur", "kt"]
+            },
+            "jumlah_kamar_mandi": {
+                "display_name": "Jumlah Kamar Mandi",
+                "keywords": ["kamar mandi", "bathroom", "jumlah km", "kamar mandi", "toilet"]
+            },
+            "kapasitas_carport": {
+                "display_name": "Kapasitas Carport (mobil)",
+                "keywords": ["carport", "garasi", "parkir", "tempat parkir", "kapasitas mobil"]
+            },
+            "jenis_carport": {
+                "display_name": "Jenis Carport",
+                "keywords": ["jenis carport", "material carport", "lantai carport", "parking area"]
+            },
+            "kanopi": {
+                "display_name": "Kanopi",
+                "keywords": ["kanopi", "canopy", "overhang", "pelindung", "shade"]
+            },
+            "struktur": {
+                "display_name": "Struktur Bangunan",
+                "keywords": ["struktur", "structure", "bangunan", "construction", "building structure"]
+            }
         }
     
     def _load_search_history(self):
@@ -184,61 +422,75 @@ class SmartSearchEngine:
             self.popular_patterns = []
     
     def _register_pattern_handlers(self):
-        """Daftarkan semua pattern handler"""
-        # Pattern 1: "apartemen tidak berisik" dan variasi
+        """Daftarkan semua pattern handler untuk atribut teknis"""
+        # Pattern 1: Developer-specific search
         self._register_pattern(
-            pattern=r'(apartemen|apt)\s+(tidak|tdk|anti)\s+(berisik|bising|ramai)',
-            handler=self._handle_apartment_not_noisy,
+            pattern=r'(developer|pengembang|pt|cv)\s+([a-zA-Z0-9\s]+)',
+            handler=self._handle_developer_search,
             priority=1
         )
         
-        # Pattern 2: "lingkungan bagus", "cari yang lingkungannya bagus"
+        # Pattern 2: Tipe rumah
         self._register_pattern(
-            pattern=r'(lingkungannya|lingkungan|kondisi)\s+(bagus|baik|indah|asri|nyaman|rapi)',
-            handler=self._handle_good_environment,
+            pattern=r'(tipe|type|ukuran)\s+(rumah|house)?\s*(\d+\/\d+)',
+            handler=self._handle_house_type,
             priority=1
         )
         
-        # Pattern 3: "rumah yang aman dan bersih" (multiple attributes dengan "dan")
+        # Pattern 3: Material search
         self._register_pattern(
-            pattern=r'(rumah|apartemen|properti|property)\s+(yang\s+)?(\w+)\s+dan\s+(\w+)',
-            handler=self._handle_multiple_attributes,
+            pattern=r'(lantai|dinding|atap|plafon)\s+(\w+)',
+            handler=self._handle_material_search,
             priority=1
         )
         
-        # Pattern 4: "properti bebas banjir termahal/termurah"
+        # Pattern 4: Kamar count
         self._register_pattern(
-            pattern=r'(properti|rumah|apartemen)\s+(bebas|tidak|aman|anti)\s+banjir\s+(termahal|termurah)',
-            handler=self._handle_flood_with_price_superlative,
+            pattern=r'(\d+)\s+(kamar\s+tidur|kamar\s+mandi|km|kt)',
+            handler=self._handle_room_count,
             priority=1
         )
         
-        # Pattern 5: "cari yang ..." pattern
+        # Pattern 5: Listrik/wattage
         self._register_pattern(
-            pattern=r'(cari|mau|ingin|butuh)\s+(yang\s+)?(.+)',
-            handler=self._handle_search_intent,
+            pattern=r'(listrik|daya|watt)\s+(\d+)',
+            handler=self._handle_electricity,
+            priority=1
+        )
+        
+        # Pattern 6: Carport/capacity
+        self._register_pattern(
+            pattern=r'(carport|garasi|parkir)\s+(\d+)\s+(mobil|car)?',
+            handler=self._handle_carport,
+            priority=1
+        )
+        
+        # Pattern 7: Price range with location
+        self._register_pattern(
+            pattern=r'(rumah|house)\s+(di|di\s+)?([a-zA-Z\s]+)\s+(harga|rp)?\s*([\d\.,]+)\s*(juta|m|miliar)?',
+            handler=self._handle_price_location,
+            priority=1
+        )
+        
+        # Pattern 8: Multiple criteria with "dan"
+        self._register_pattern(
+            pattern=r'(rumah|house)\s+(dengan|with|yang)\s+([^,]+)\s+dan\s+([^,]+)',
+            handler=self._handle_multiple_criteria,
             priority=2
         )
         
-        # Pattern 6: "yang paling ..." atau "paling ..."
+        # Pattern 9: Simple material request
         self._register_pattern(
-            pattern=r'(yang\s+)?paling\s+(\w+)',
-            handler=self._handle_superlative,
-            priority=2
-        )
-        
-        # Pattern 7: "tidak ..." atau "anti ..." (negation)
-        self._register_pattern(
-            pattern=r'(tidak|tdk|anti|jangan)\s+(\w+)',
-            handler=self._handle_negation,
-            priority=2
-        )
-        
-        # Pattern 8: Simple property type + attribute
-        self._register_pattern(
-            pattern=r'(rumah|apartemen|apt|property)\s+(\w+)',
-            handler=self._handle_simple_property_attribute,
+            pattern=r'(ingin|mau|cari)\s+(rumah|house)\s+(dengan|with)\s+(\w+)',
+            handler=self._handle_simple_request,
             priority=3
+        )
+        
+        # Pattern 10: Location-based search
+        self._register_pattern(
+            pattern=r'(rumah|apartemen|property)\s+(di|in|at)\s+([a-zA-Z\s]+)',
+            handler=self._handle_location_search,
+            priority=2
         )
     
     def _register_pattern(self, pattern: str, handler: Callable, priority: int = 1):
@@ -249,227 +501,686 @@ class SmartSearchEngine:
             'handler': handler,
             'priority': priority
         })
+        # Sort by priority (higher first)
         self.pattern_handlers.sort(key=lambda x: x['priority'], reverse=True)
     
     # ============================================
-    # LEARNING METHODS - INTI SISTEM BELAJAR
+    # PATTERN HANDLERS - UPDATED FOR TECHNICAL ATTRIBUTES
     # ============================================
     
-    def record_click(self, query: str, property_id: int):
-        """Catat ketika user mengklik properti dari hasil search"""
+    def _handle_developer_search(self, query: str, normalized: Dict, match):
+        """Handle: developer PT. Anugrah, pengembang PT. Cahaya"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        developer_type = groups[0] if groups[0] else ""
+        developer_name = groups[1] if groups[1] else ""
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': {
+                'text_search': normalized['normalized'],
+                'attributes': {},
+                'price': None,
+                'location': None,
+                'must_have': ['nama_developer'],
+                'must_not_have': [],
+                'developer_name': developer_name.strip()
+            },
+            'extracted_data': {
+                'attributes': [{
+                    'attribute': 'nama_developer',
+                    'display_name': 'Nama Developer',
+                    'value': developer_name.strip(),
+                    'confidence': 0.9,
+                    'source': 'pattern'
+                }],
+                'keywords': keywords
+            },
+            'confidence': 0.85,
+            'pattern_name': 'developer_search'
+        }
+    
+    def _handle_house_type(self, query: str, normalized: Dict, match):
+        """Handle: tipe 36/72, type 45/90"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        house_type = groups[2] if len(groups) > 2 else ""  # e.g., "36/72"
+        
+        # Map to attribute value
+        type_mapping = {
+            '36/72': '36/72',
+            '45/90': '45/90', 
+            '60/120': '60/120',
+            '54/120': '54/120'
+        }
+        
+        if house_type in type_mapping:
+            return {
+                'original_query': query,
+                'normalized_query': normalized['normalized'],
+                'filters': {
+                    'text_search': normalized['normalized'],
+                    'attributes': {'tipe_rumah': type_mapping[house_type]},
+                    'price': None,
+                    'location': None,
+                    'must_have': [],
+                    'must_not_have': []
+                },
+                'extracted_data': {
+                    'attributes': [{
+                        'attribute': 'tipe_rumah',
+                        'display_name': 'Tipe Rumah',
+                        'value': type_mapping[house_type],
+                        'confidence': 0.95,
+                        'source': 'pattern'
+                    }],
+                    'keywords': keywords
+                },
+                'confidence': 0.95,
+                'pattern_name': 'house_type'
+            }
+        
+        return self._parse_general_query(query, normalized)
+    
+    def _handle_material_search(self, query: str, normalized: Dict, match):
+        """Handle: lantai keramik, dinding bata, atap baja"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        material_type = groups[0] if groups[0] else ""  # e.g., "lantai"
+        material_value = groups[1] if groups[1] else ""  # e.g., "keramik"
+        
+        # Map material type to attribute name
+        type_to_attribute = {
+            'lantai': 'material_lantai',
+            'dinding': 'dinding',
+            'atap': 'penutup_atap',
+            'plafon': 'plafon'
+        }
+        
+        if material_type in type_to_attribute:
+            attribute_name = type_to_attribute[material_type]
+            
+            # Map material value to valid option
+            value_mapping = self._get_value_mapping_for_attribute(attribute_name, material_value)
+            
+            if value_mapping:
+                return {
+                    'original_query': query,
+                    'normalized_query': normalized['normalized'],
+                    'filters': {
+                        'text_search': normalized['normalized'],
+                        'attributes': {attribute_name: value_mapping},
+                        'price': None,
+                        'location': None,
+                        'must_have': [],
+                        'must_not_have': []
+                    },
+                    'extracted_data': {
+                        'attributes': [{
+                            'attribute': attribute_name,
+                            'display_name': self.technical_mappings.get(attribute_name, {}).get('display_name', attribute_name),
+                            'value': value_mapping,
+                            'confidence': 0.85,
+                            'source': 'pattern'
+                        }],
+                        'keywords': keywords
+                    },
+                    'confidence': 0.85,
+                    'pattern_name': 'material_search'
+                }
+        
+        return self._parse_general_query(query, normalized)
+    
+    def _handle_room_count(self, query: str, normalized: Dict, match):
+        """Handle: 2 kamar tidur, 3 kamar mandi"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        count = groups[0] if groups[0] else "0"
+        room_type = groups[1] if groups[1] else ""
+        
+        # Determine attribute based on room type
+        if 'kamar tidur' in room_type or 'kt' in room_type:
+            attribute_name = 'jumlah_kamar_tidur'
+            display_name = 'Jumlah Kamar Tidur'
+        elif 'kamar mandi' in room_type or 'km' in room_type:
+            attribute_name = 'jumlah_kamar_mandi'
+            display_name = 'Jumlah Kamar Mandi'
+        else:
+            return self._parse_general_query(query, normalized)
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': {
+                'text_search': normalized['normalized'],
+                'attributes': {attribute_name: count},
+                'price': None,
+                'location': None,
+                'must_have': [],
+                'must_not_have': []
+            },
+            'extracted_data': {
+                'attributes': [{
+                    'attribute': attribute_name,
+                    'display_name': display_name,
+                    'value': count,
+                    'confidence': 0.9,
+                    'source': 'pattern'
+                }],
+                'keywords': keywords
+            },
+            'confidence': 0.9,
+            'pattern_name': 'room_count'
+        }
+    
+    def _handle_electricity(self, query: str, normalized: Dict, match):
+        """Handle: listrik 1300, daya 2200 watt"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        wattage = groups[1] if groups[1] else "0"
+        
+        # Map wattage to attribute value
+        wattage_mapping = {
+            '900': 'PLN 900 W',
+            '1300': 'PLN 1300 W', 
+            '2200': 'PLN 2200 W'
+        }
+        
+        if wattage in wattage_mapping:
+            return {
+                'original_query': query,
+                'normalized_query': normalized['normalized'],
+                'filters': {
+                    'text_search': normalized['normalized'],
+                    'attributes': {'listrik': wattage_mapping[wattage]},
+                    'price': None,
+                    'location': None,
+                    'must_have': [],
+                    'must_not_have': []
+                },
+                'extracted_data': {
+                    'attributes': [{
+                        'attribute': 'listrik',
+                        'display_name': 'Listrik',
+                        'value': wattage_mapping[wattage],
+                        'confidence': 0.9,
+                        'source': 'pattern'
+                    }],
+                    'keywords': keywords
+                },
+                'confidence': 0.9,
+                'pattern_name': 'electricity'
+            }
+        
+        return self._parse_general_query(query, normalized)
+    
+    def _handle_carport(self, query: str, normalized: Dict, match):
+        """Handle: carport 2 mobil, garasi 1 mobil"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        capacity = groups[1] if groups[1] else "0"
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': {
+                'text_search': normalized['normalized'],
+                'attributes': {'kapasitas_carport': capacity},
+                'price': None,
+                'location': None,
+                'must_have': [],
+                'must_not_have': []
+            },
+            'extracted_data': {
+                'attributes': [{
+                    'attribute': 'kapasitas_carport',
+                    'display_name': 'Kapasitas Carport (mobil)',
+                    'value': capacity,
+                    'confidence': 0.9,
+                    'source': 'pattern'
+                }],
+                'keywords': keywords
+            },
+            'confidence': 0.9,
+            'pattern_name': 'carport'
+        }
+    
+    def _handle_price_location(self, query: str, normalized: Dict, match):
+        """Handle: rumah di Gowa harga 750 juta"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        location = groups[2] if len(groups) > 2 else ""
+        price_str = groups[4] if len(groups) > 4 else "0"
+        unit = groups[5] if len(groups) > 5 else ""
+        
+        # Convert price
         try:
-            normalized_query = self.normalize_query(query)['normalized']
+            price = float(price_str.replace(',', '').replace('.', ''))
+            if unit == 'juta':
+                price *= 1000000
+            elif unit == 'm' or unit == 'miliar':
+                price *= 1000000000
+        except:
+            price = 0
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': {
+                'text_search': normalized['normalized'],
+                'attributes': {},
+                'price': {
+                    'value': price,
+                    'operator': '≈',
+                    'margin': 0.2
+                },
+                'location': location.strip(),
+                'must_have': [],
+                'must_not_have': []
+            },
+            'extracted_data': {
+                'attributes': [],
+                'keywords': keywords
+            },
+            'confidence': 0.8 if price > 0 else 0.5,
+            'pattern_name': 'price_location'
+        }
+    
+    def _handle_multiple_criteria(self, query: str, normalized: Dict, match):
+        """Handle: rumah dengan lantai keramik dan 3 kamar tidur"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        criteria1 = groups[2] if len(groups) > 2 else ""
+        criteria2 = groups[3] if len(groups) > 3 else ""
+        
+        # Parse both criteria
+        attributes = {}
+        extracted_attrs = []
+        
+        for criteria in [criteria1, criteria2]:
+            # Try to map criteria to attribute
+            mapped = self._map_criteria_to_attribute(criteria.strip())
+            if mapped:
+                attr_name, attr_value = mapped
+                attributes[attr_name] = attr_value
+                extracted_attrs.append({
+                    'attribute': attr_name,
+                    'display_name': self.technical_mappings.get(attr_name, {}).get('display_name', attr_name),
+                    'value': attr_value,
+                    'confidence': 0.8,
+                    'source': 'pattern'
+                })
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': {
+                'text_search': normalized['normalized'],
+                'attributes': attributes,
+                'price': None,
+                'location': None,
+                'must_have': [],
+                'must_not_have': []
+            },
+            'extracted_data': {
+                'attributes': extracted_attrs,
+                'keywords': keywords
+            },
+            'confidence': 0.8 if attributes else 0.5,
+            'pattern_name': 'multiple_criteria'
+        }
+    
+    def _handle_simple_request(self, query: str, normalized: Dict, match):
+        """Handle: ingin rumah dengan keramik, mau rumah marmer"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        material = groups[3] if len(groups) > 3 else ""
+        
+        # Map material to attribute
+        material_mappings = {
+            'keramik': ('material_lantai', 'keramik'),
+            'marmer': ('material_lantai', 'marmer'),
+            'parket': ('material_lantai', 'parket'),
+            'ubin': ('material_lantai', 'ubin'),
+            'bata': ('dinding', 'bata merah'),
+            'hebel': ('dinding', 'bata ringan'),
+            'batako': ('dinding', 'batako'),
+            'baja': ('rangka_atap', 'baja ringan'),
+            'kayu': ('rangka_atap', 'kayu'),
+            'genteng': ('penutup_atap', 'genteng tanah'),
+            'spandek': ('penutup_atap', 'spandek'),
+            'metal': ('penutup_atap', 'metal'),
+            'gypsum': ('plafon', 'gypsum'),
+            'eternit': ('plafon', 'eternit')
+        }
+        
+        if material in material_mappings:
+            attr_name, attr_value = material_mappings[material]
+            return {
+                'original_query': query,
+                'normalized_query': normalized['normalized'],
+                'filters': {
+                    'text_search': normalized['normalized'],
+                    'attributes': {attr_name: attr_value},
+                    'price': None,
+                    'location': None,
+                    'must_have': [],
+                    'must_not_have': []
+                },
+                'extracted_data': {
+                    'attributes': [{
+                        'attribute': attr_name,
+                        'display_name': self.technical_mappings.get(attr_name, {}).get('display_name', attr_name),
+                        'value': attr_value,
+                        'confidence': 0.8,
+                        'source': 'pattern'
+                    }],
+                    'keywords': keywords
+                },
+                'confidence': 0.8,
+                'pattern_name': 'simple_request'
+            }
+        
+        return self._parse_general_query(query, normalized)
+    
+    def _handle_location_search(self, query: str, normalized: Dict, match):
+        """Handle: rumah di Makassar, apartemen di Gowa"""
+        keywords = self._extract_keywords(normalized)
+        groups = match.groups()
+        location = groups[2] if len(groups) > 2 else ""
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': {
+                'text_search': normalized['normalized'],
+                'attributes': {},
+                'price': None,
+                'location': location.strip(),
+                'must_have': [],
+                'must_not_have': []
+            },
+            'extracted_data': {
+                'attributes': [],
+                'keywords': keywords
+            },
+            'confidence': 0.9,
+            'pattern_name': 'location_search'
+        }
+    
+    # ============================================
+    # HELPER METHODS
+    # ============================================
+    
+    def _get_value_mapping_for_attribute(self, attribute_name: str, value: str) -> Optional[str]:
+        """Map value ke valid option untuk attribute"""
+        try:
+            if attribute_name in self.attribute_types:
+                attr_type = self.attribute_types[attribute_name]
+                if attr_type.input_type == 'select' and attr_type.options:
+                    options = json.loads(attr_type.options)
+                    
+                    # Exact match
+                    if value in options:
+                        return value
+                    
+                    # Partial match
+                    for option in options:
+                        if value in option or option in value:
+                            return option
+                    
+                    # Similarity match
+                    for option in options:
+                        similarity = Levenshtein.jaro_winkler(value, option)
+                        if similarity > 0.8:
+                            return option
+        except:
+            pass
+        return None
+    
+    def _map_criteria_to_attribute(self, criteria: str) -> Optional[Tuple[str, str]]:
+        """Map kriteria text ke (attribute_name, attribute_value)"""
+        # Check semantic mappings first
+        if criteria in self.semantic_mappings:
+            return self.semantic_mappings[criteria]
+        
+        # Check for number patterns (e.g., "3 kamar")
+        room_pattern = re.search(r'(\d+)\s+(kamar|km|kt)', criteria)
+        if room_pattern:
+            count = room_pattern.group(1)
+            room_type = room_pattern.group(2)
+            if 'kamar' in room_type or 'kt' in room_type:
+                return ('jumlah_kamar_tidur', count)
+            elif 'km' in room_type:
+                return ('jumlah_kamar_mandi', count)
+        
+        # Check for material patterns
+        for keyword, mapping in self.semantic_mappings.items():
+            if keyword in criteria:
+                return mapping
+        
+        return None
+    
+    def normalize_query(self, query: str) -> Dict:
+        """Normalisasi query"""
+        if not query or not isinstance(query, str):
+            return {'original': '', 'normalized': '', 'tokens': [], 'word_count': 0}
+        
+        try:
+            query = query.lower()
+            query = re.sub(r'[^\w\s\/]', ' ', query)  # Allow slashes for tipe rumah
+            query = re.sub(r'\s+', ' ', query).strip()
             
-            # 1. Simpan ke ClickHistory
-            click = ClickHistory(
-                query=normalized_query[:500],
-                property_id=property_id,
-                session_id=self.session_id,
-                clicked_at=datetime.utcnow()
-            )
-            db.session.add(click)
+            if not query:
+                return {'original': query, 'normalized': '', 'tokens': [], 'word_count': 0}
             
-            # 2. Update SearchPattern
-            pattern_key = self._extract_pattern_key(normalized_query)
-            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            # Abbreviation expansion
+            abbreviation_map = {
+                'jln': 'jalan', 'jl': 'jalan', 'dkt': 'dekat',
+                'mks': 'makassar', 'apt': 'apartemen', 'rmh': 'rumah',
+                'km': 'kamar mandi', 'kt': 'kamar tidur', 'pt': '',
+                'cv': '', 'tbh': 'tambahan', 'ls': 'luas',
+                'lb': 'luas bangunan', 'lt': 'luas tanah'
+            }
             
-            if not pattern:
-                pattern = SearchPattern(
-                    pattern_key=pattern_key,
-                    original_queries=json.dumps([query[:200]]),
-                    usage_count=0
-                )
-                db.session.add(pattern)
-            else:
-                # Update original queries list
-                queries = pattern.get_original_queries()
-                if query[:200] not in queries:
-                    queries.append(query[:200])
-                    pattern.original_queries = json.dumps(queries[:50])  # Keep last 50
+            words = query.split()
+            normalized_words = []
+            for word in words:
+                normalized_words.append(abbreviation_map.get(word, word))
             
-            pattern.usage_count += 1
-            pattern.last_used = datetime.utcnow()
-            pattern.add_click(property_id)
+            return {
+                'original': query,
+                'normalized': ' '.join(normalized_words),
+                'tokens': normalized_words,
+                'word_count': len(normalized_words)
+            }
+        except Exception as e:
+            print(f"Error normalizing query: {e}")
+            return {'original': query, 'normalized': query, 'tokens': query.split(), 'word_count': len(query.split())}
+    
+    def parse_natural_language(self, query: str) -> Dict:
+        """Parse query menggunakan pattern matching"""
+        try:
+            normalized = self.normalize_query(query)
             
-            # 3. Update PropertyPopularity
-            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
-            if not popularity:
-                popularity = PropertyPopularity(
-                    property_id=property_id,
-                    total_clicks=1,
-                    search_appearances=0,
-                    click_through_rate=0.0
-                )
-                db.session.add(popularity)
-            else:
-                popularity.total_clicks += 1
-                popularity.update_ctr()
-                popularity.last_interaction = datetime.utcnow()
+            # Coba semua pattern handlers (dari priority tertinggi)
+            for pattern_handler in self.pattern_handlers:
+                match = pattern_handler['pattern'].search(normalized['normalized'])
+                if match:
+                    result = pattern_handler['handler'](query, normalized, match)
+                    if result and result.get('confidence', 0) > 0.3:
+                        return result
             
-            # 4. Learn synonyms dari pola klik
-            self._learn_from_click_pattern(query, normalized_query, property_id)
-            
-            db.session.commit()
-            print(f"Recorded click: query='{normalized_query}', property={property_id}")
-            
-            # Reload data untuk memperbarui cache
-            self._load_popular_patterns()
-            self._load_learned_synonyms()
-            
-            return True
+            # Jika tidak ada pattern yang match, gunakan general parser
+            return self._parse_general_query(query, normalized)
             
         except Exception as e:
-            db.session.rollback()
-            print(f"Error recording click: {e}")
-            return False
+            print(f"Error parsing query: {e}")
+            return self._create_empty_parsed_result(query)
     
-    def record_search_appearance(self, property_id: int):
-        """Catat ketika properti muncul di hasil pencarian"""
-        try:
-            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
-            if not popularity:
-                popularity = PropertyPopularity(
-                    property_id=property_id,
-                    total_clicks=0,
-                    search_appearances=1,
-                    click_through_rate=0.0
-                )
-                db.session.add(popularity)
-            else:
-                popularity.search_appearances += 1
-                popularity.update_ctr()
+    def _parse_general_query(self, query: str, normalized: Dict) -> Dict:
+        """Parse untuk query umum"""
+        keywords = self._extract_keywords(normalized)
+        
+        # Cari semantic mappings dalam query
+        attributes = []
+        for keyword, (attr_name, attr_value) in self.semantic_mappings.items():
+            if keyword in normalized['normalized'] and attr_name in self.attribute_types:
+                attributes.append({
+                    'attribute': attr_name,
+                    'display_name': self.technical_mappings.get(attr_name, {}).get('display_name', attr_name),
+                    'value': attr_value,
+                    'confidence': 0.7,
+                    'source': 'semantic'
+                })
+        
+        filters = {
+            'text_search': normalized['normalized'],
+            'attributes': {},
+            'price': None,
+            'location': None,
+            'must_have': [],
+            'must_not_have': []
+        }
+        
+        # Tambah attributes dari semantic mappings
+        for attr in attributes:
+            filters['attributes'][attr['attribute']] = attr['value']
+        
+        # Tambah location jika ada
+        if keywords['locations']:
+            filters['location'] = keywords['locations'][0]
+        
+        # Check for price in query
+        price_match = re.search(r'(\d+)\s*(juta|m|miliar)?', normalized['normalized'])
+        if price_match:
+            price_str = price_match.group(1)
+            unit = price_match.group(2) if price_match.group(2) else ""
             
-            db.session.commit()
-            return True
-        except:
-            db.session.rollback()
-            return False
-    
-    def _learn_from_click_pattern(self, original_query: str, normalized_query: str, property_id: int):
-        """Belajar dari pola klik untuk extract sinonim baru"""
-        try:
-            # Dapatkan properti yang diklik
-            property = Property.query.get(property_id)
-            if not property:
-                return
-            
-            # Dapatkan atribut properti
-            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
-            
-            # Tokenize query
-            query_tokens = set(normalized_query.split())
-            
-            # Untuk setiap atribut properti, coba cocokkan dengan kata dalam query
-            for attr_name, attr_value in property_attrs.items():
-                attr_display_name = self.attribute_types.get(attr_name, AttributeType()).display_name.lower()
+            try:
+                price = float(price_str)
+                if unit == 'juta':
+                    price *= 1000000
+                elif unit == 'm' or unit == 'miliar':
+                    price *= 1000000000
                 
-                # Cari kata dalam query yang mungkin merujuk ke atribut ini
-                for token in query_tokens:
-                    if len(token) > 2:  # Abaikan kata pendek
-                        # Jika token mirip dengan display name atau value
-                        similarity_to_name = Levenshtein.jaro_winkler(token, attr_display_name)
-                        similarity_to_value = Levenshtein.jaro_winkler(token, attr_value.lower())
-                        
-                        if similarity_to_name > 0.8 or similarity_to_value > 0.8:
-                            # Token mungkin adalah sinonim untuk attribute value
-                            self._add_learned_synonym(
-                                original_word=attr_value.lower(),
-                                synonym_word=token,
-                                confidence=min(similarity_to_name, similarity_to_value),
-                                source='click_pattern'
-                            )
+                filters['price'] = {
+                    'value': price,
+                    'operator': '≈',
+                    'margin': 0.3
+                }
+            except:
+                pass
+        
+        # Check for superlatives
+        if 'termahal' in query.lower():
+            filters['sort_by'] = 'price'
+            filters['sort_order'] = 'desc'
+        elif 'termurah' in query.lower():
+            filters['sort_by'] = 'price'
+            filters['sort_order'] = 'asc'
+        
+        return {
+            'original_query': query,
+            'normalized_query': normalized['normalized'],
+            'filters': filters,
+            'extracted_data': {
+                'attributes': attributes,
+                'keywords': keywords
+            },
+            'confidence': 0.7 if attributes or filters['location'] else 0.5,
+            'pattern_name': 'general'
+        }
+    
+    def _create_empty_parsed_result(self, query: str) -> Dict:
+        """Buat hasil parsing kosong"""
+        return {
+            'original_query': query,
+            'normalized_query': '',
+            'filters': {
+                'text_search': '',
+                'attributes': {},
+                'price': None,
+                'location': None,
+                'must_have': [],
+                'must_not_have': []
+            },
+            'extracted_data': {
+                'attributes': [],
+                'keywords': {'keywords': []}
+            },
+            'confidence': 0.0,
+            'pattern_name': 'none'
+        }
+    
+    def _extract_keywords(self, query_data: Dict) -> Dict:
+        """Extract keywords dari query"""
+        result = {
+            'locations': [],
+            'price_range': None,
+            'keywords': query_data['tokens'],
+            'negations': [],
+            'property_types': [],
+            'materials': [],
+            'numbers': []
+        }
+        
+        try:
+            tokens = query_data['tokens']
             
-            # Juga coba belajar dari nama properti
-            property_name_lower = property.name.lower()
-            for token in query_tokens:
-                if len(token) > 3 and token in property_name_lower:
-                    # Token ada dalam nama properti, mungkin merujuk ke tipe/lokasi
-                    self._extract_potential_synonyms_from_property(property, token)
+            # Location extraction
+            locations = ['makassar', 'gowa', 'panakkukang', 'tallo', 'biringkanaya', 
+                        'jenetallasa', 'bontomarannu', 'sungguminasa', 'sudirman']
+            
+            for token in tokens:
+                for loc in locations:
+                    if loc in token:
+                        result['locations'].append(loc)
+                
+                # Property types
+                if token in ['rumah', 'apartemen', 'townhouse', 'villa', 'cluster']:
+                    result['property_types'].append(token)
+                
+                # Negations
+                if token in self.negations:
+                    result['negations'].append(token)
+                
+                # Materials
+                materials = ['keramik', 'marmer', 'parket', 'ubin', 'bata', 'hebel', 
+                           'batako', 'baja', 'kayu', 'genteng', 'spandek', 'metal',
+                           'gypsum', 'eternit', 'pvc', 'aluminium']
+                if token in materials:
+                    result['materials'].append(token)
+                
+                # Numbers
+                if re.match(r'^\d+$', token):
+                    result['numbers'].append(token)
+                
+                # Price patterns
+                price_patterns = [
+                    (r'(\d+)\s*juta', lambda m: int(m.group(1)) * 1000000),
+                    (r'(\d+)\s*m', lambda m: int(m.group(1)) * 1000000),
+                    (r'(\d+)\s*miliar', lambda m: int(m.group(1)) * 1000000000),
+                ]
+                
+                for pattern, converter in price_patterns:
+                    match = re.search(pattern, token)
+                    if match:
+                        price_value = converter(match)
+                        result['price_range'] = {
+                            'value': price_value,
+                            'operator': '≈',
+                            'context': token
+                        }
                     
         except Exception as e:
-            print(f"Error in learn_from_click_pattern: {e}")
-    
-    def _add_learned_synonym(self, original_word: str, synonym_word: str, confidence: float, source: str):
-        """Tambah sinonim yang dipelajari ke database"""
-        try:
-            # Jangan tambah jika sama atau confidence terlalu rendah
-            if original_word == synonym_word or confidence < self.min_confidence:
-                return
-            
-            # Cek apakah sinonim sudah ada
-            existing = LearnedSynonym.query.filter_by(
-                original_word=original_word,
-                synonym_word=synonym_word
-            ).first()
-            
-            if existing:
-                # Update confidence dan usage count
-                existing.confidence = max(existing.confidence, confidence)
-                existing.usage_count += 1
-            else:
-                # Buat baru
-                synonym = LearnedSynonym(
-                    original_word=original_word,
-                    synonym_word=synonym_word,
-                    confidence=confidence,
-                    source=source,
-                    usage_count=1
-                )
-                db.session.add(synonym)
-            
-            db.session.commit()
-            
-        except Exception as e:
-            db.session.rollback()
-            print(f"Error adding learned synonym: {e}")
-    
-    def _extract_potential_synonyms_from_property(self, property, token: str):
-        """Extract potensi sinonim dari properti"""
-        try:
-            # Cek jika token merujuk ke tipe properti
-            property_types = ['rumah', 'apartemen', 'townhouse', 'villa', 'ruko']
-            if token in property_types and token in property.name.lower():
-                # Token adalah tipe properti
-                for other_type in property_types:
-                    if other_type != token:
-                        self._add_learned_synonym(
-                            original_word=token,
-                            synonym_word=other_type,
-                            confidence=0.6,
-                            source='property_type'
-                        )
-            
-            # Cek jika token merujuk ke lokasi
-            locations = ['makassar', 'panakkukang', 'btp', 'mariso', 'rappocini', 'tamalate']
-            if token in locations and token in property.location.lower():
-                # Token adalah lokasi
-                pass  # Untuk sekarang, skip lokasi synonyms
-                
-        except Exception as e:
-            print(f"Error extracting synonyms from property: {e}")
-    
-    def _extract_pattern_key(self, normalized_query: str) -> str:
-        """Extract pattern key dari query (untuk grouping similar queries)"""
-        try:
-            # Hapus stopwords dan kata umum
-            stopwords = {'yang', 'di', 'dan', 'untuk', 'dengan', 'pada', 'ke', 'dari'}
-            tokens = [token for token in normalized_query.split() if token not in stopwords]
-            
-            # Sort tokens untuk konsistensi
-            tokens.sort()
-            
-            # Ambil 4 token pertama sebagai pattern key
-            key_tokens = tokens[:4]
-            
-            if not key_tokens:
-                return normalized_query[:100]
-            
-            return ' '.join(key_tokens)
-        except:
-            return normalized_query[:100]
+            print(f"Error extracting keywords: {e}")
+        
+        return result
     
     # ============================================
-    # ENHANCED SEARCH WITH LEARNING
+    # SEARCH METHODS (SAMA DENGAN SEBELUMNYA)
     # ============================================
     
     def search(self, query: str, limit: int = 50) -> Dict:
@@ -482,7 +1193,7 @@ class SmartSearchEngine:
             
             parsed = self.parse_natural_language(query)
             
-            # Tampilkan pattern name di debug
+            # Debug info
             if 'pattern_name' in parsed:
                 print(f"Query '{query}' matched pattern: {parsed['pattern_name']}")
             
@@ -491,7 +1202,7 @@ class SmartSearchEngine:
             if not all_properties:
                 return self._create_empty_search_result(query, parsed, start_time, "Tidak ada properti dalam database")
             
-            # DAPATKAN SEMUA PROPERTI YANG RELEVAN (tidak perlu grouping exact/partial)
+            # Get relevant properties
             relevant_properties = []
             for prop in all_properties:
                 if self._is_relevant(prop, parsed['filters'], query, parsed.get('pattern_name')):
@@ -506,13 +1217,13 @@ class SmartSearchEngine:
                     'message': 'Tidak ditemukan properti yang sesuai. Berikut rekomendasi:'
                 }
             
-            # HITUNG SCORE DENGAN INTELLIGENT SCORING
+            # Calculate scores
             scored_results = []
-            for prop in relevant_properties[:limit]:  # Apply limit early for performance
-                # Prepare context data untuk scoring
+            for prop in relevant_properties[:limit]:
+                # Prepare context for scoring
                 context = self._get_scoring_context(prop.id, query)
                 
-                # Gunakan intelligent scoring engine
+                # Use scoring engine
                 score, match_type, scoring_details = self.scoring_engine.calculate_property_score(
                     property=prop,
                     parsed_query=parsed,
@@ -520,11 +1231,11 @@ class SmartSearchEngine:
                     context=context
                 )
                 
-                # Tambah learning bonus
+                # Add learning bonus
                 learning_bonus = self._calculate_learning_bonus(prop.id, query, parsed)
                 final_score = min(100, score + learning_bonus)
                 
-                # Catat appearance untuk CTR calculation
+                # Record appearance for CTR
                 self.record_search_appearance(prop.id)
                 
                 scored_results.append({
@@ -558,49 +1269,47 @@ class SmartSearchEngine:
             return self._create_error_result(query, e, start_time)
     
     def _is_relevant(self, property, filters: Dict, query: str, pattern_name: str = None) -> bool:
-        """Cek apakah properti relevan dengan query (lebih longgar dari exact/partial)"""
+        """Cek apakah properti relevan dengan query"""
         try:
             query_lower = query.lower()
             property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
             
-            # SPECIAL PATTERN: "apartemen tidak berisik"
-            if pattern_name == 'apartment_not_noisy':
-                return 'apartemen' in property.name.lower()
+            # Check attribute filters
+            matched_attrs = 0
+            total_attrs = len(filters.get('attributes', {}))
             
-            # Check property type
-            if filters.get('property_type'):
-                prop_type = filters['property_type'].lower()
-                if prop_type in property.name.lower():
-                    return True
-            
-            # Check attributes (minimal satu match)
             for attr_name, expected_value in filters.get('attributes', {}).items():
                 if attr_name in property_attrs and property_attrs[attr_name] == expected_value:
-                    return True
+                    matched_attrs += 1
+            
+            # At least one attribute match required
+            if total_attrs > 0 and matched_attrs == 0:
+                return False
             
             # Check location
             if filters.get('location'):
                 loc = filters['location'].lower()
-                if loc in property.location.lower():
-                    return True
+                if loc not in property.location.lower():
+                    # Try partial match
+                    if not any(loc in word.lower() for word in property.location.split(',')):
+                        return False
             
-            # Check text match (lebih longgar)
-            search_text = f"{property.name} {property.description}".lower()
-            query_words = query_lower.split()
+            # Check must_have attributes
+            for attr_name in filters.get('must_have', []):
+                if attr_name not in property_attrs:
+                    return False
             
-            for word in query_words:
-                if len(word) > 3 and word in search_text:
-                    return True
+            # Check developer name if specified
+            if filters.get('developer_name'):
+                dev_name = filters['developer_name'].lower()
+                dev_attr = property_attrs.get('nama_developer', '').lower()
+                if dev_name not in dev_attr:
+                    return False
             
-            # Check for semantic matches in property description/name
-            semantic_keywords = ['aman', 'bersih', 'tenang', 'bebas', 'bagus', 'baik']
-            for keyword in semantic_keywords:
-                if keyword in query_lower and keyword in search_text:
-                    return True
+            return True
             
-            return False
-            
-        except:
+        except Exception as e:
+            print(f"Error in _is_relevant: {e}")
             return False
     
     def _get_scoring_context(self, property_id: int, query: str) -> Dict:
@@ -627,7 +1336,113 @@ class SmartSearchEngine:
             print(f"Error getting scoring context: {e}")
         
         return context
-      
+    
+    def _extract_pattern_key(self, normalized_query: str) -> str:
+        """Extract pattern key dari query"""
+        try:
+            # Remove stopwords
+            stopwords = {'yang', 'di', 'dan', 'untuk', 'dengan', 'pada', 'ke', 'dari', 'apa', 'dimana'}
+            tokens = [token for token in normalized_query.split() if token not in stopwords]
+            
+            # Sort for consistency
+            tokens.sort()
+            
+            # Take first 4 tokens
+            key_tokens = tokens[:4]
+            
+            if not key_tokens:
+                return normalized_query[:100]
+            
+            return ' '.join(key_tokens)
+        except:
+            return normalized_query[:100]
+    
+    def record_click(self, query: str, property_id: int):
+        """Catat klik pada properti"""
+        try:
+            normalized_query = self.normalize_query(query)['normalized']
+            
+            # Save to ClickHistory
+            click = ClickHistory(
+                query=normalized_query[:500],
+                property_id=property_id,
+                session_id=self.session_id,
+                clicked_at=datetime.utcnow()
+            )
+            db.session.add(click)
+            
+            # Update SearchPattern
+            pattern_key = self._extract_pattern_key(normalized_query)
+            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            
+            if not pattern:
+                pattern = SearchPattern(
+                    pattern_key=pattern_key,
+                    original_queries=json.dumps([query[:200]]),
+                    usage_count=0
+                )
+                db.session.add(pattern)
+            else:
+                queries = pattern.get_original_queries()
+                if query[:200] not in queries:
+                    queries.append(query[:200])
+                    pattern.original_queries = json.dumps(queries[:50])
+            
+            pattern.usage_count += 1
+            pattern.last_used = datetime.utcnow()
+            pattern.add_click(property_id)
+            
+            # Update PropertyPopularity
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if not popularity:
+                popularity = PropertyPopularity(
+                    property_id=property_id,
+                    total_clicks=1,
+                    search_appearances=0,
+                    click_through_rate=0.0
+                )
+                db.session.add(popularity)
+            else:
+                popularity.total_clicks += 1
+                popularity.update_ctr()
+                popularity.last_interaction = datetime.utcnow()
+            
+            db.session.commit()
+            print(f"Recorded click: query='{normalized_query}', property={property_id}")
+            
+            # Reload data
+            self._load_popular_patterns()
+            self._load_learned_synonyms()
+            
+            return True
+            
+        except Exception as e:
+            db.session.rollback()
+            print(f"Error recording click: {e}")
+            return False
+    
+    def record_search_appearance(self, property_id: int):
+        """Catat ketika properti muncul di hasil pencarian"""
+        try:
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if not popularity:
+                popularity = PropertyPopularity(
+                    property_id=property_id,
+                    total_clicks=0,
+                    search_appearances=1,
+                    click_through_rate=0.0
+                )
+                db.session.add(popularity)
+            else:
+                popularity.search_appearances += 1
+                popularity.update_ctr()
+            
+            db.session.commit()
+            return True
+        except:
+            db.session.rollback()
+            return False
+    
     def _calculate_learning_bonus(self, property_id: int, query: str, parsed: Dict) -> int:
         """Hitung learning bonus untuk scoring"""
         bonus = 0
@@ -641,7 +1456,7 @@ class SmartSearchEngine:
             if pattern:
                 click_counts = pattern.get_click_counts()
                 clicks = click_counts.get(str(property_id), 0)
-                bonus += min(clicks * 2, 10)  # Max 10 points for clicks
+                bonus += min(clicks * 2, 10)
             
             # CTR bonus
             popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
@@ -659,155 +1474,6 @@ class SmartSearchEngine:
         
         return bonus
     
-    def _calculate_learning_enhanced_score(self, property, parsed: Dict, query: str) -> Tuple[int, str]:
-        """Hitung score DENGAN faktor pembelajaran"""
-        base_score, match_type = self._calculate_match_score(property, parsed, query)
-        
-        # LEARNING ENHANCEMENTS:
-        learning_bonus = 0
-        
-        # 1. Click history bonus (properti yang sering diklik untuk query serupa)
-        click_bonus = self._get_click_history_bonus(property.id, query)
-        learning_bonus += click_bonus
-        
-        # 2. CTR bonus (properti dengan CTR tinggi)
-        ctr_bonus = self._get_ctr_bonus(property.id)
-        learning_bonus += ctr_bonus
-        
-        # 3. Pattern popularity bonus (properti yang sering muncul di pola pencarian serupa)
-        pattern_bonus = self._get_pattern_bonus(property.id, query)
-        learning_bonus += pattern_bonus
-        
-        # Apply learning bonus dengan weight
-        total_score = base_score + (learning_bonus * self.click_weight)
-        
-        return min(int(total_score), 100), match_type
-    
-    def _get_click_history_bonus(self, property_id: int, query: str) -> float:
-        """Bonus berdasarkan click history untuk query ini"""
-        try:
-            normalized_query = self.normalize_query(query)['normalized']
-            pattern_key = self._extract_pattern_key(normalized_query)
-            
-            # Cari pattern di database
-            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
-            if not pattern:
-                return 0.0
-            
-            click_counts = pattern.get_click_counts()
-            clicks_for_property = click_counts.get(str(property_id), 0)
-            
-            # Bonus: 2 poin per click, maksimal 20 poin
-            return min(clicks_for_property * 2, 20)
-            
-        except:
-            return 0.0
-    
-    def _get_ctr_bonus(self, property_id: int) -> float:
-        """Bonus berdasarkan Click-Through Rate"""
-        try:
-            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
-            if not popularity or popularity.search_appearances < 5:
-                return 0.0
-            
-            ctr = popularity.click_through_rate
-            
-            # Bonus berdasarkan CTR:
-            # CTR > 30%: 15 poin
-            # CTR > 20%: 10 poin  
-            # CTR > 10%: 5 poin
-            # Lainnya: 0 poin
-            if ctr > 0.3:
-                return 15.0
-            elif ctr > 0.2:
-                return 10.0
-            elif ctr > 0.1:
-                return 5.0
-            else:
-                return 0.0
-                
-        except:
-            return 0.0
-    
-    def _get_pattern_bonus(self, property_id: int, query: str) -> float:
-        """Bonus berdasarkan pola pencarian populer"""
-        try:
-            normalized_query = self.normalize_query(query)['normalized']
-            total_bonus = 0.0
-            
-            for pattern_data in self.popular_patterns[:5]:  # Ambil 5 pattern terpopuler
-                pattern_key = pattern_data['pattern_key']
-                
-                # Hitung similarity antara query dan pattern key
-                similarity = Levenshtein.jaro_winkler(
-                    normalized_query[:50],
-                    pattern_key[:50]
-                )
-                
-                if similarity > 0.7:  # Jika cukup similar
-                    clicked_properties = pattern_data.get('clicked_properties', [])
-                    click_counts = pattern_data.get('click_counts', {})
-                    
-                    if property_id in clicked_properties:
-                        clicks = click_counts.get(str(property_id), 0)
-                        # Bonus berdasarkan clicks di pattern serupa
-                        pattern_bonus = min(clicks * 1.5, 15)
-                        total_bonus += pattern_bonus * (similarity * 0.8)
-            
-            return min(total_bonus, 25)
-            
-        except:
-            return 0.0
-    
-    def _get_learning_based_matches(self, query: str, parsed: Dict, all_properties: List) -> List:
-        """Dapatkan rekomendasi berdasarkan pola pembelajaran"""
-        try:
-            normalized_query = self.normalize_query(query)['normalized']
-            pattern_key = self._extract_pattern_key(normalized_query)
-            
-            # Cari pattern yang similar
-            similar_patterns = []
-            for pattern_data in self.popular_patterns:
-                similarity = Levenshtein.jaro_winkler(pattern_key, pattern_data['pattern_key'])
-                if similarity > 0.6:  # Threshold similarity
-                    similar_patterns.append({
-                        'pattern': pattern_data,
-                        'similarity': similarity
-                    })
-            
-            # Sort by similarity
-            similar_patterns.sort(key=lambda x: x['similarity'], reverse=True)
-            
-            # Kumpulkan properti dari pattern yang similar
-            recommended_properties = []
-            seen_property_ids = set()
-            
-            for similar in similar_patterns[:3]:  # Ambil 3 pattern teratas
-                pattern_data = similar['pattern']
-                clicked_props = pattern_data.get('clicked_properties', [])
-                click_counts = pattern_data.get('click_counts', {})
-                
-                # Sort clicked properties by click count
-                sorted_props = sorted(
-                    clicked_props,
-                    key=lambda pid: click_counts.get(str(pid), 0),
-                    reverse=True
-                )
-                
-                for prop_id in sorted_props[:5]:  # Ambil 5 properti teratas dari pattern ini
-                    if prop_id not in seen_property_ids:
-                        # Cek apakah properti ini masih ada
-                        prop = next((p for p in all_properties if p.id == prop_id), None)
-                        if prop:
-                            recommended_properties.append(prop)
-                            seen_property_ids.add(prop_id)
-            
-            return recommended_properties[:5]  # Batasi 5 rekomendasi
-            
-        except Exception as e:
-            print(f"Error in learning based matches: {e}")
-            return []
-    
     def _get_learning_based_recommendations(self, query: str, start_time) -> Dict:
         """Beri rekomendasi berdasarkan pembelajaran"""
         all_properties = Property.query.all()
@@ -815,10 +1481,9 @@ class SmartSearchEngine:
         if not all_properties:
             return self._create_empty_search_result(query, {}, start_time, "Tidak ada properti dalam database")
         
-        # Dapatkan properti populer berdasarkan CTR
+        # Get popular properties by CTR
         popular_properties = []
         try:
-            # Query properti dengan CTR tertinggi (minimal 5 appearances)
             popular_stats = PropertyPopularity.query.filter(
                 PropertyPopularity.search_appearances >= 5
             ).order_by(
@@ -830,10 +1495,10 @@ class SmartSearchEngine:
                 if prop:
                     popular_properties.append(prop)
         except:
-            # Fallback ke random jika error
+            # Fallback to random
             popular_properties = self._get_random_sample(all_properties, 5)
         
-        # Jika masih kurang, tambah random
+        # Add random if not enough
         if len(popular_properties) < 3:
             random_props = self._get_random_sample(all_properties, 5)
             for prop in random_props:
@@ -868,7 +1533,6 @@ class SmartSearchEngine:
             if not popularity:
                 return 0
             
-            # Score berdasarkan kombinasi clicks dan CTR
             click_score = min(popularity.total_clicks * 2, 40)
             ctr_score = 0
             
@@ -884,744 +1548,6 @@ class SmartSearchEngine:
         except:
             return 0
     
-    def _get_learning_enhanced_reasons(self, property, parsed: Dict, query: str) -> List[str]:
-        """Dapatkan alasan match DENGAN faktor pembelajaran"""
-        reasons = self._get_match_reasons(property, parsed, query)
-        
-        try:
-            # Tambahkan alasan berdasarkan learning
-            popularity = PropertyPopularity.query.filter_by(property_id=property.id).first()
-            if popularity:
-                if popularity.total_clicks > 5:
-                    reasons.append(f"Populer ({popularity.total_clicks} klik)")
-                
-                if popularity.click_through_rate > 0.2 and popularity.search_appearances >= 5:
-                    reasons.append("Tingkat konversi tinggi")
-            
-            # Cek jika properti ini sering diklik untuk query serupa
-            normalized_query = self.normalize_query(query)['normalized']
-            pattern_key = self._extract_pattern_key(normalized_query)
-            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
-            
-            if pattern:
-                click_counts = pattern.get_click_counts()
-                clicks = click_counts.get(str(property.id), 0)
-                if clicks > 0:
-                    reasons.append(f"Sering dipilih ({clicks} kali)")
-            
-        except:
-            pass
-        
-        # Batasi jumlah reasons
-        return reasons[:3]
-    
-    # ============================================
-    # HELPER METHODS (SAMA DENGAN SEBELUMNYA TAPI DIPERBARUI)
-    # ============================================
-    
-    def _calculate_match_score(self, property, parsed: Dict, query: str) -> Tuple[int, str]:
-        """Hitung base score match (tanpa learning)"""
-        try:
-            query_lower = query.lower()
-            filters = parsed['filters']
-            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
-            
-            score = 0
-            
-            # Exact attributes match
-            exact_attrs = 0
-            for attr_name, expected_value in filters.get('attributes', {}).items():
-                if attr_name in property_attrs and property_attrs[attr_name] == expected_value:
-                    exact_attrs += 1
-                    score += 30
-            
-            # Property type match
-            if filters.get('property_type'):
-                prop_type = filters['property_type'].lower()
-                if prop_type in property.name.lower():
-                    score += 20
-            
-            # Location match
-            if filters.get('location'):
-                loc = filters['location'].lower()
-                if loc in property.location.lower():
-                    score += 15
-            
-            # Text match
-            search_text = f"{property.name} {property.location} {property.description}".lower()
-            if filters.get('text_search'):
-                for word in filters['text_search'].split():
-                    if len(word) > 3 and word in search_text:
-                        score += 5
-            
-            # Special pattern bonus
-            pattern_name = parsed.get('pattern_name')
-            if pattern_name == 'apartment_not_noisy':
-                if 'apartemen' in property.name.lower():
-                    score += 25
-                    if 'suara' in property_attrs and property_attrs['suara'] == 'tenang':
-                        score += 50
-            
-            # Determine match type
-            total_filters = len(filters.get('attributes', {}))
-            if filters.get('property_type'):
-                total_filters += 1
-            if filters.get('location'):
-                total_filters += 1
-            
-            if total_filters > 0:
-                match_ratio = exact_attrs / total_filters if total_filters > 0 else 0
-                if match_ratio >= 0.8:
-                    match_type = 'exact'
-                elif match_ratio >= 0.3:
-                    match_type = 'partial'
-                else:
-                    match_type = 'recommended'
-            else:
-                match_type = 'recommended'
-            
-            return min(score, 100), match_type
-            
-        except:
-            return 0, 'recommended'
-    
-    
-    def normalize_query(self, query: str) -> Dict:
-        """Normalisasi query"""
-        if not query or not isinstance(query, str):
-            return {'original': '', 'normalized': '', 'tokens': [], 'word_count': 0}
-        
-        try:
-            query = query.lower()
-            query = re.sub(r'[^\w\s]', ' ', query)
-            query = re.sub(r'\s+', ' ', query).strip()
-            
-            if not query:
-                return {'original': query, 'normalized': '', 'tokens': [], 'word_count': 0}
-            
-            abbreviation_map = {'jln': 'jalan', 'jl': 'jalan', 'dkt': 'dekat', 
-                              'mks': 'makassar', 'apt': 'apartemen', 'rmh': 'rumah'}
-            
-            words = query.split()
-            normalized_words = []
-            for word in words:
-                normalized_words.append(abbreviation_map.get(word, word))
-            
-            return {
-                'original': query,
-                'normalized': ' '.join(normalized_words),
-                'tokens': normalized_words,
-                'word_count': len(normalized_words)
-            }
-        except Exception as e:
-            print(f"Error normalizing query: {e}")
-            return {'original': query, 'normalized': query, 'tokens': query.split(), 'word_count': len(query.split())}
-    
-    def parse_natural_language(self, query: str) -> Dict:
-        """Parse query menggunakan pattern matching - TIDAK ADA HARD-CODED LAGI!"""
-        try:
-            normalized = self.normalize_query(query)
-            
-            # Coba semua pattern handler (dari priority tertinggi)
-            for pattern_handler in self.pattern_handlers:
-                match = pattern_handler['pattern'].search(normalized['normalized'])
-                if match:
-                    result = pattern_handler['handler'](query, normalized, match)
-                    if result and result.get('confidence', 0) > 0.3:
-                        return result
-            
-            # Jika tidak ada pattern yang match, gunakan general parser
-            return self._parse_general_query(query, normalized)
-            
-        except Exception as e:
-            print(f"Error parsing query: {e}")
-            return self._create_empty_parsed_result(query)
-    
-    # ============================================
-    # PATTERN HANDLERS - SETIAP QUERY TYPE MEMILIKI HANDLER SENDIRI
-    # ============================================
-    
-    def _handle_apartment_not_noisy(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: apartemen tidak berisik"""
-        keywords = self._extract_keywords(normalized)
-        
-        # SPECIAL: Untuk kasus ini, kita cari apartemen dengan suara=tenang TAPI
-        # jika tidak ada, kita tampilkan semua apartemen
-        return {
-            'original_query': query,
-            'normalized_query': normalized['normalized'],
-            'filters': {
-                'text_search': normalized['normalized'],
-                'attributes': {},  # Tidak paksa filter
-                'price': None,
-                'location': None,
-                'must_have': [],   
-                'must_not_have': [],
-                'property_type': 'apartemen',
-                'preferred_attribute': ('suara', 'tenang'),  # Preferred tapi tidak required
-                'search_mode': 'partial'
-            },
-            'extracted_data': {
-                'attributes': [],
-                'keywords': keywords
-            },
-            'confidence': 0.9,
-            'pattern_name': 'apartment_not_noisy'
-        }
-    
-    def _handle_good_environment(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: lingkungan bagus, lingkungannya bagus, kondisi bagus"""
-        keywords = self._extract_keywords(normalized)
-        
-        return {
-            'original_query': query,
-            'normalized_query': normalized['normalized'],
-            'filters': {
-                'text_search': normalized['normalized'],
-                'attributes': {'lingkungan': 'bersih'},
-                'price': None,
-                'location': None,
-                'must_have': [],
-                'must_not_have': []
-            },
-            'extracted_data': {
-                'attributes': [{
-                    'attribute': 'lingkungan',
-                    'display_name': 'Kondisi Lingkungan',
-                    'value': 'bersih',
-                    'confidence': 1.0,
-                    'source': 'semantic'
-                }],
-                'keywords': keywords
-            },
-            'confidence': 0.95,
-            'pattern_name': 'good_environment'
-        }
-    
-    def _handle_multiple_attributes(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: rumah yang aman dan bersih"""
-        keywords = self._extract_keywords(normalized)
-        groups = match.groups()
-        
-        # groups[0]: property type (rumah/apartemen/properti)
-        # groups[2]: attribute pertama (aman)
-        # groups[3]: attribute kedua (bersih)
-        
-        property_type = groups[0] if groups[0] else None
-        attr1 = groups[2] if len(groups) > 2 else None
-        attr2 = groups[3] if len(groups) > 3 else None
-        
-        # Map words to attributes
-        attribute_map = {
-            'aman': ('keamanan', 'aman'),
-            'bersih': ('lingkungan', 'bersih'),
-            'tenang': ('suara', 'tenang'),
-            'bebas': ('banjir', 'bebas'),
-            'tidak banjir': ('banjir', 'bebas'),
-            'murah': ('price_range', 'low'),
-            'mahal': ('price_range', 'high')
-        }
-        
-        filters_attrs = {}
-        extracted_attrs = []
-        
-        for attr_word in [attr1, attr2]:
-            if attr_word and attr_word in attribute_map:
-                attr_name, attr_value = attribute_map[attr_word]
-                filters_attrs[attr_name] = attr_value
-                extracted_attrs.append({
-                    'attribute': attr_name,
-                    'display_name': self.attribute_types.get(attr_name, AttributeType()).display_name,
-                    'value': attr_value,
-                    'confidence': 0.9,
-                    'source': 'semantic'
-                })
-        
-        return {
-            'original_query': query,
-            'normalized_query': normalized['normalized'],
-            'filters': {
-                'text_search': normalized['normalized'],
-                'attributes': filters_attrs,
-                'price': None,
-                'location': None,
-                'must_have': [],
-                'must_not_have': [],
-                'property_type': property_type
-            },
-            'extracted_data': {
-                'attributes': extracted_attrs,
-                'keywords': keywords
-            },
-            'confidence': 0.9 if extracted_attrs else 0.5,
-            'pattern_name': 'multiple_attributes'
-        }
-    
-    def _handle_flood_with_price_superlative(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: properti bebas banjir termahal/termurah"""
-        keywords = self._extract_keywords(normalized)
-        groups = match.groups()
-        
-        # groups[1]: bebas/tidak/aman
-        # groups[2]: termahal/termurah
-        price_order = 'desc' if groups[2] == 'termahal' else 'asc'
-        
-        return {
-            'original_query': query,
-            'normalized_query': normalized['normalized'],
-            'filters': {
-                'text_search': normalized['normalized'],
-                'attributes': {'banjir': 'bebas'},
-                'price': None,
-                'location': None,
-                'must_have': [],
-                'must_not_have': [],
-                'sort_by': 'price',
-                'sort_order': price_order
-            },
-            'extracted_data': {
-                'attributes': [{
-                    'attribute': 'banjir',
-                    'display_name': 'Rawan Banjir',
-                    'value': 'bebas',
-                    'confidence': 1.0,
-                    'source': 'semantic'
-                }],
-                'keywords': keywords
-            },
-            'confidence': 0.96,
-            'pattern_name': 'flood_with_price_superlative'
-        }
-    
-    def _handle_search_intent(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: cari yang ..., mau ..., ingin ..."""
-        keywords = self._extract_keywords(normalized)
-        search_terms = match.group(3) if match.group(3) else ""
-        
-        # Coba parse search terms dengan semantic mapping
-        attributes = []
-        filters_attrs = {}
-        
-        for keyword, (attr_name, attr_value) in self.semantic_mappings.items():
-            if keyword in search_terms:
-                if attr_name in self.attribute_types:
-                    filters_attrs[attr_name] = attr_value
-                    attributes.append({
-                        'attribute': attr_name,
-                        'display_name': self.attribute_types[attr_name].display_name,
-                        'value': attr_value,
-                        'confidence': 0.8,
-                        'source': 'semantic'
-                    })
-        
-        return {
-            'original_query': query,
-            'normalized_query': normalized['normalized'],
-            'filters': {
-                'text_search': normalized['normalized'],
-                'attributes': filters_attrs,
-                'price': None,
-                'location': None,
-                'must_have': [],
-                'must_not_have': []
-            },
-            'extracted_data': {
-                'attributes': attributes,
-                'keywords': keywords
-            },
-            'confidence': 0.7 if attributes else 0.5,
-            'pattern_name': 'search_intent'
-        }
-    
-    def _handle_superlative(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: yang paling ..., paling ..."""
-        keywords = self._extract_keywords(normalized)
-        superlative_word = match.group(2) if match.group(2) else ""
-        
-        # Map superlative words to attributes
-        superlative_map = {
-            'mahal': ('price', 'desc'),
-            'murah': ('price', 'asc'),
-            'aman': ('keamanan', 'aman'),
-            'bersih': ('lingkungan', 'bersih'),
-            'tenang': ('suara', 'tenang'),
-            'bagus': ('lingkungan', 'bersih'),
-            'baik': ('lingkungan', 'bersih')
-        }
-        
-        if superlative_word in superlative_map:
-            attr_name, attr_value = superlative_map[superlative_word]
-            
-            if attr_name == 'price':
-                return {
-                    'original_query': query,
-                    'normalized_query': normalized['normalized'],
-                    'filters': {
-                        'text_search': normalized['normalized'],
-                        'attributes': {},
-                        'price': None,
-                        'location': None,
-                        'must_have': [],
-                        'must_not_have': [],
-                        'sort_by': 'price',
-                        'sort_order': attr_value
-                    },
-                    'extracted_data': {
-                        'attributes': [],
-                        'keywords': keywords
-                    },
-                    'confidence': 0.8,
-                    'pattern_name': 'superlative'
-                }
-            else:
-                return {
-                    'original_query': query,
-                    'normalized_query': normalized['normalized'],
-                    'filters': {
-                        'text_search': normalized['normalized'],
-                        'attributes': {attr_name: attr_value},
-                        'price': None,
-                        'location': None,
-                        'must_have': [],
-                        'must_not_have': []
-                    },
-                    'extracted_data': {
-                        'attributes': [{
-                            'attribute': attr_name,
-                            'display_name': self.attribute_types.get(attr_name, AttributeType()).display_name,
-                            'value': attr_value,
-                            'confidence': 0.8,
-                            'source': 'semantic'
-                        }],
-                        'keywords': keywords
-                    },
-                    'confidence': 0.8,
-                    'pattern_name': 'superlative'
-                }
-        
-        # Fallback
-        return self._parse_general_query(query, normalized)
-    
-    def _handle_negation(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: tidak ..., anti ..., jangan ..."""
-        keywords = self._extract_keywords(normalized)
-        negation_word = match.group(1)
-        target_word = match.group(2)
-        
-        # Map negation words
-        negation_map = {
-            'berisik': ('suara', 'tenang'),
-            'bising': ('suara', 'tenang'),
-            'ramai': ('suara', 'tenang'),
-            'banjir': ('banjir', 'bebas'),
-            'rawan': ('banjir', 'bebas'),
-            'kotor': ('lingkungan', 'bersih'),
-            'tidak aman': ('keamanan', 'aman')
-        }
-        
-        if target_word in negation_map:
-            attr_name, attr_value = negation_map[target_word]
-            
-            return {
-                'original_query': query,
-                'normalized_query': normalized['normalized'],
-                'filters': {
-                    'text_search': normalized['normalized'],
-                    'attributes': {attr_name: attr_value},
-                    'price': None,
-                    'location': None,
-                    'must_have': [],
-                    'must_not_have': []
-                },
-                'extracted_data': {
-                    'attributes': [{
-                        'attribute': attr_name,
-                        'display_name': self.attribute_types.get(attr_name, AttributeType()).display_name,
-                        'value': attr_value,
-                        'confidence': 0.85,
-                        'source': 'negation'
-                    }],
-                    'keywords': keywords
-                },
-                'confidence': 0.85,
-                'pattern_name': 'negation'
-            }
-        
-        return self._parse_general_query(query, normalized)
-    
-    def _handle_simple_property_attribute(self, query: str, normalized: Dict, match) -> Dict:
-        """Handle: rumah tenang, apartemen bersih"""
-        keywords = self._extract_keywords(normalized)
-        property_type = match.group(1)
-        attribute_word = match.group(2)
-        
-        # Map simple attributes
-        simple_map = {
-            'tenang': ('suara', 'tenang'),
-            'bersih': ('lingkungan', 'bersih'),
-            'aman': ('keamanan', 'aman'),
-            'bebas': ('banjir', 'bebas'),
-            'murah': ('price_range', 'low'),
-            'mahal': ('price_range', 'high')
-        }
-        
-        if attribute_word in simple_map:
-            attr_name, attr_value = simple_map[attribute_word]
-            
-            return {
-                'original_query': query,
-                'normalized_query': normalized['normalized'],
-                'filters': {
-                    'text_search': normalized['normalized'],
-                    'attributes': {attr_name: attr_value},
-                    'price': None,
-                    'location': None,
-                    'must_have': [],
-                    'must_not_have': [],
-                    'property_type': property_type
-                },
-                'extracted_data': {
-                    'attributes': [{
-                        'attribute': attr_name,
-                        'display_name': self.attribute_types.get(attr_name, AttributeType()).display_name,
-                        'value': attr_value,
-                        'confidence': 0.8,
-                        'source': 'simple'
-                    }],
-                    'keywords': keywords
-                },
-                'confidence': 0.8,
-                'pattern_name': 'simple_property_attribute'
-            }
-        
-        return self._parse_general_query(query, normalized)
-    
-    # ============================================
-    # HELPER METHODS (SAME AS BEFORE)
-    # ============================================
-    
-    def _parse_general_query(self, query: str, normalized: Dict) -> Dict:
-        """Parse untuk query umum"""
-        keywords = self._extract_keywords(normalized)
-        
-        attributes = []
-        for keyword, (attr_name, attr_value) in self.semantic_mappings.items():
-            if keyword in normalized['normalized']:
-                attributes.append({
-                    'attribute': attr_name,
-                    'display_name': self.attribute_types.get(attr_name, AttributeType()).display_name,
-                    'value': attr_value,
-                    'confidence': 0.9,
-                    'source': 'semantic'
-                })
-        
-        filters = {
-            'text_search': normalized['normalized'],
-            'attributes': {},
-            'price': None,
-            'location': None,
-            'must_have': [],
-            'must_not_have': []
-        }
-        
-        for attr in attributes:
-            filters['attributes'][attr['attribute']] = attr['value']
-        
-        if keywords['locations']:
-            filters['location'] = keywords['locations'][0]
-        
-        # Check for price superlatives
-        if 'termahal' in query.lower():
-            filters['sort_by'] = 'price'
-            filters['sort_order'] = 'desc'
-        elif 'termurah' in query.lower():
-            filters['sort_by'] = 'price'
-            filters['sort_order'] = 'asc'
-        
-        return {
-            'original_query': query,
-            'normalized_query': normalized['normalized'],
-            'filters': filters,
-            'extracted_data': {
-                'attributes': attributes,
-                'keywords': keywords
-            },
-            'confidence': 0.8 if attributes else 0.5,
-            'pattern_name': 'general'
-        }
-    
-    def _create_empty_parsed_result(self, query: str) -> Dict:
-        """Buat hasil parsing kosong"""
-        return {
-            'original_query': query,
-            'normalized_query': '',
-            'filters': {
-                'text_search': '',
-                'attributes': {},
-                'price': None,
-                'location': None,
-                'must_have': [],
-                'must_not_have': []
-            },
-            'extracted_data': {
-                'attributes': [],
-                'keywords': {'keywords': []}
-            },
-            'confidence': 0.0,
-            'pattern_name': 'none'
-        }
-    
-    def _extract_keywords(self, query_data: Dict) -> Dict:
-        """Extract keywords sederhana"""
-        result = {
-            'locations': [],
-            'price_range': None,
-            'keywords': query_data['tokens'],
-            'negations': [],
-            'property_types': [],
-        }
-        
-        try:
-            tokens = query_data['tokens']
-            makassar_areas = ['makassar', 'panakkukang', 'btp', 'mariso', 'rappocini', 'tamalate']
-            
-            for token in tokens:
-                for area in makassar_areas:
-                    if area in token:
-                        result['locations'].append(area)
-                
-                if token in ['rumah', 'apartemen', 'townhouse', 'villa']:
-                    result['property_types'].append(token)
-                
-                if token in self.negations:
-                    result['negations'].append(token)
-                    
-        except:
-            pass
-        
-        return result
-    
-    
-    def _is_exact_match(self, property, filters: Dict) -> bool:
-        """Cek apakah properti exact match dengan semua kriteria"""
-        try:
-            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
-            
-            for attr_name, expected_value in filters.get('attributes', {}).items():
-                if attr_name not in property_attrs:
-                    return False
-                if property_attrs[attr_name] != expected_value:
-                    return False
-            
-            for attr_name in filters.get('must_have', []):
-                if attr_name not in property_attrs:
-                    return False
-            
-            for item in filters.get('must_not_have', []):
-                attr_name = item['attribute']
-                attr_value = item['value']
-                
-                if attr_name in property_attrs:
-                    if attr_value is None or property_attrs[attr_name] == attr_value:
-                        return False
-            
-            if filters.get('property_type'):
-                prop_type = filters['property_type'].lower()
-                if prop_type not in property.name.lower():
-                    return False
-            
-            if filters.get('location'):
-                loc = filters['location'].lower()
-                if loc not in property.location.lower():
-                    return False
-            
-            return True
-            
-        except:
-            return False
-    
-    def _is_partial_match(self, property, filters: Dict, query: str, pattern_name: str = None) -> bool:
-        """Cek apakah properti partial match"""
-        try:
-            query_lower = query.lower()
-            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
-            
-            # SPECIAL PATTERN: "apartemen tidak berisik"
-            if pattern_name == 'apartment_not_noisy':
-                return 'apartemen' in property.name.lower()
-            
-            # Check property type
-            if filters.get('property_type'):
-                prop_type = filters['property_type'].lower()
-                if prop_type in property.name.lower():
-                    return True
-            
-            # Check at least one attribute match
-            matched_attrs = 0
-            total_attrs = len(filters.get('attributes', {}))
-            
-            for attr_name, expected_value in filters.get('attributes', {}).items():
-                if attr_name in property_attrs:
-                    if property_attrs[attr_name] == expected_value:
-                        matched_attrs += 1
-            
-            if total_attrs > 0 and matched_attrs > 0:
-                return True
-            
-            # Check location
-            if filters.get('location'):
-                loc = filters['location'].lower()
-                if loc in property.location.lower():
-                    return True
-            
-            # Check text match
-            search_text = f"{property.name} {property.description}".lower()
-            if filters.get('text_search'):
-                for word in filters['text_search'].split():
-                    if len(word) > 3 and word in search_text:
-                        return True
-            
-            return False
-            
-        except:
-            return False
-    
-    def _get_match_reasons(self, property, parsed: Dict, query: str) -> List[str]:
-        """Dapatkan alasan match"""
-        reasons = []
-        
-        try:
-            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
-            filters = parsed['filters']
-            
-            if filters.get('property_type'):
-                prop_type = filters['property_type'].lower()
-                if prop_type in property.name.lower():
-                    reasons.append(f"Tipe: {prop_type}")
-            
-            for attr_name, expected_value in filters.get('attributes', {}).items():
-                if attr_name in property_attrs:
-                    if property_attrs[attr_name] == expected_value:
-                        reasons.append(f"{attr_name}: {expected_value}")
-                    elif parsed.get('pattern_name') == 'apartment_not_noisy' and attr_name == 'suara':
-                        reasons.append(f"{attr_name}: {property_attrs[attr_name]}")
-            
-            if filters.get('location'):
-                loc = filters['location'].lower()
-                if loc in property.location.lower():
-                    reasons.append(f"Lokasi: {loc}")
-            
-            if not reasons:
-                if 'apartemen' in query.lower() and 'apartemen' in property.name.lower():
-                    reasons.append("Apartemen tersedia")
-                else:
-                    reasons.append("Properti tersedia")
-            
-        except:
-            reasons = ["Properti tersedia"]
-        
-        return reasons[:3]
-    
     def _get_random_sample(self, properties: List, count: int = 5) -> List:
         """Dapatkan sampel acak"""
         try:
@@ -1630,31 +1556,6 @@ class SmartSearchEngine:
             return random.sample(properties, count)
         except:
             return properties[:count]
-    
-    def _get_random_recommendations(self, query: str, start_time) -> Dict:
-        """Beri rekomendasi acak"""
-        all_properties = Property.query.all()
-        random_properties = self._get_random_sample(all_properties, 5)
-        
-        scored_results = []
-        for prop in random_properties:
-            scored_results.append({
-                'property': prop,
-                'score': 0,
-                'match_type': 'recommended',
-                'match_reasons': ['Rekomendasi acak']
-            })
-        
-        return {
-            'query': query,
-            'parsed_query': self._create_empty_parsed_result(query),
-            'results': random_properties,
-            'scored_results': scored_results,
-            'total_results': len(random_properties),
-            'search_time_ms': (datetime.now() - start_time).total_seconds() * 1000,
-            'success': True,
-            'message': 'Rekomendasi properti acak'
-        }
     
     def _create_empty_search_result(self, query: str, parsed: Dict, start_time, message: str) -> Dict:
         """Buat hasil search kosong"""
@@ -1681,7 +1582,7 @@ class SmartSearchEngine:
         }
     
     def _log_search(self, query: str, result_count: int):
-        """Log pencarian"""
+        """Log pencarian ke database"""
         try:
             search_log = SearchHistory(
                 query=query[:500],
@@ -1706,43 +1607,44 @@ class SmartSearchEngine:
             
             partial_lower = partial_query.lower()
             
-            # Saran berdasarkan pattern
-            pattern_suggestions = [
-                "rumah tidak banjir",
-                "apartemen tidak berisik",
-                "rumah aman dan bersih",
-                "properti bebas banjir termahal",
-                "cari yang lingkungannya bagus",
-                "rumah tenang di makassar",
-                "apartemen murah di btp",
-                "properti untuk keluarga"
+            # Technical property suggestions
+            technical_suggestions = [
+                "rumah lantai keramik",
+                "rumah tipe 36/72",
+                "developer PT. Anugrah",
+                "rumah dengan 3 kamar tidur",
+                "carport 2 mobil",
+                "listrik 1300 watt",
+                "rumah di Gowa",
+                "pondasi batu kali",
+                "dinding bata ringan",
+                "atap baja ringan",
+                "plafon gypsum",
+                "kloset duduk",
+                "sumber air PDAM",
+                "jalan aspal",
+                "kanopi baja ringan"
             ]
             
-            for suggestion in pattern_suggestions:
+            for suggestion in technical_suggestions:
                 if partial_lower in suggestion.lower():
                     suggestions.append(suggestion)
             
-            # Saran berdasarkan atribut
-            for attr_name, attr_type in self.attribute_types.items():
-                if partial_lower in attr_type.display_name.lower():
-                    suggestions.append(f"{attr_type.display_name} ...")
+            # Attribute-based suggestions
+            for attr_name, attr_info in self.technical_mappings.items():
+                display_name = attr_info.get('display_name', attr_name)
+                if partial_lower in display_name.lower():
+                    suggestions.append(f"{display_name} ...")
             
-            # Saran lokasi
-            locations = ['Makassar', 'Panakkukang', 'BTP', 'Mariso', 'Tamalate', 'Rappocini']
+            # Location suggestions
+            locations = ['Makassar', 'Gowa', 'Panakkukang', 'Tallo', 'Biringkanaya', 
+                        'Jenetallasa', 'Bontomarannu', 'Sungguminasa', 'Sudirman']
             for loc in locations:
                 if partial_lower in loc.lower():
                     suggestions.append(f"di {loc}")
             
             return list(dict.fromkeys(suggestions))[:8]
             
-        except:
+        except Exception as e:
+            print(f"Error getting search suggestions: {e}")
             return []
-    
-    # ============================================
-    # UTILITY METHOD: TAMBAH PATTERN BARU
-    # ============================================
-    
-    def add_pattern(self, pattern: str, handler_function: Callable, priority: int = 1):
-        """Tambah pattern baru secara dinamis - INI YANG MEMBUAT SCALABLE!"""
-        self._register_pattern(pattern, handler_function, priority)
-        print(f"Pattern added: {pattern} with priority {priority}")
