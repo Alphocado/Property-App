@@ -1,7 +1,7 @@
 # app/routes.py - contoh lengkap tanpa duplikasi
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, json as json_module
 from . import db
-from .models import Property, AttributeType, PropertyAttribute, SearchSynonym, SearchHistory
+from .models import Property, AttributeType, PropertyAttribute, SearchSynonym, SearchHistory, ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
 from .forms import PropertyForm, AttributeTypeForm, EditAttributeTypeForm, create_dynamic_property_form
 from .utils.search_engine import SmartSearchEngine
 import json
