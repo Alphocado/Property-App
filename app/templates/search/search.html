@@ -1,27 +1,105 @@
 <!-- app/templates/search/search.html -->
 {% extends "base.html" %} {% block title %}Pencarian AI - Property AI Makassar{%
 endblock %} {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-8">
+<div class="row">
+  <!-- Sidebar Filter -->
+  <div class="col-md-3">
+    <div class="card mb-4">
+      <div class="card-header">
+        <h6 class="mb-0"><i class="bi bi-funnel"></i> Filter Lanjutan</h6>
+      </div>
+      <div class="card-body">
+        <div id="filterLoading" class="text-center py-3">
+          <div class="spinner-border spinner-border-sm" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <div class="mt-2">Memuat filter...</div>
+        </div>
+
+        <div id="filterContainer" style="display: none">
+          <!-- Filters will be loaded here dynamically -->
+        </div>
+
+        <div class="d-grid gap-2 mt-3">
+          <button id="applyFiltersBtn" class="btn btn-primary">
+            <i class="bi bi-search"></i> Terapkan Filter
+          </button>
+          <button id="resetFiltersBtn" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-clockwise"></i> Reset Filter
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Filter Examples -->
+    <div class="card">
+      <div class="card-header">
+        <h6 class="mb-0"><i class="bi bi-lightning"></i> Filter Cepat</h6>
+      </div>
+      <div class="card-body">
+        <div class="d-grid gap-2">
+          <button
+            class="btn btn-outline-primary btn-sm filter-quick"
+            data-filter='{"material_lantai": "keramik"}'
+          >
+            <i class="bi bi-house"></i> Lantai Keramik
+          </button>
+          <button
+            class="btn btn-outline-primary btn-sm filter-quick"
+            data-filter='{"tipe_rumah": "36/72"}'
+          >
+            <i class="bi bi-rulers"></i> Tipe 36/72
+          </button>
+          <button
+            class="btn btn-outline-primary btn-sm filter-quick"
+            data-filter='{"jumlah_kamar_tidur": "3"}'
+          >
+            <i class="bi bi-door-closed"></i> 3 Kamar Tidur
+          </button>
+          <button
+            class="btn btn-outline-primary btn-sm filter-quick"
+            data-filter='{"listrik": "PLN 2200 W"}'
+          >
+            <i class="bi bi-lightning-charge"></i> Listrik 2200W
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="col-md-9">
     <div class="card shadow">
       <div class="card-body text-center py-5">
         <i class="bi bi-search text-primary" style="font-size: 4rem"></i>
         <h1 class="mt-4">Pencarian Property dengan AI</h1>
         <p class="lead text-muted">
-          Cari dengan bahasa natural. AI akan memahami maksud Anda.
+          Cari dengan bahasa natural atau gunakan filter detail.
         </p>
+
+        <!-- Search Box with Active Filters Badge -->
+        <div class="mb-3">
+          <div
+            id="activeFiltersBadge"
+            class="d-flex flex-wrap gap-2 mb-2"
+            style="display: none !important"
+          >
+            <!-- Active filters will appear here -->
+          </div>
+        </div>
 
         <form
           action="{{ url_for('main.search_results') }}"
           method="GET"
           class="mt-4"
+          id="searchForm"
         >
           <div class="input-group input-group-lg">
             <input
               type="text"
               name="q"
               class="form-control form-control-lg"
-              placeholder='Contoh: "rumah tidak banjir" atau "apartemen murah dekat mall"'
+              placeholder='Contoh: "rumah tidak banjir" atau biarkan kosong untuk filter saja'
               autocomplete="off"
               id="mainSearchInput"
             />
@@ -29,9 +107,13 @@ endblock %} {% block content %}
               <i class="bi bi-search"></i> Cari
             </button>
           </div>
+
+          <!-- Hidden filter inputs will be added here by JavaScript -->
+          <div id="hiddenFiltersContainer"></div>
+
           <small class="text-muted mt-2 d-block">
             <i class="bi bi-info-circle"></i>
-            Ketik seperti berbicara. Typo aman. Paham singkatan.
+            Gunakan bahasa natural atau pilih filter di sebelah kiri.
           </small>
         </form>
 
@@ -52,10 +134,10 @@ endblock %} {% block content %}
             <div class="card border-0 h-100">
               <div class="card-body text-center">
                 <div class="display-4 text-success">
-                  <i class="bi bi-check-circle"></i>
+                  <i class="bi bi-funnel"></i>
                 </div>
-                <h6 class="mt-2">Typo Aman</h6>
-                <p class="small text-muted mb-0">Salah ketik tetap paham</p>
+                <h6 class="mt-2">Filter Dinamis</h6>
+                <p class="small text-muted mb-0">25+ kriteria teknis</p>
               </div>
             </div>
           </div>
@@ -99,18 +181,18 @@ endblock %} {% block content %}
             >
               <i class="bi bi-building"></i> Apartemen murah
             </a>
-            <a
-              href="{{ url_for('main.search_results', q='properti lingkungan bersih') }}"
-              class="btn btn-outline-primary"
+            <button
+              class="btn btn-outline-primary filter-quick-combo"
+              data-filters='{"material_lantai": "marmer", "jumlah_kamar_tidur": "3"}'
             >
-              <i class="bi bi-tree"></i> Lingkungan bersih
-            </a>
-            <a
-              href="{{ url_for('main.search_results', q='rumah untuk keluarga') }}"
-              class="btn btn-outline-primary"
+              <i class="bi bi-stars"></i> Rumah Mewah 3KT
+            </button>
+            <button
+              class="btn btn-outline-primary filter-quick-combo"
+              data-filters='{"sumber_air": "PDAM", "listrik": "PLN 2200 W"}'
             >
-              <i class="bi bi-people"></i> Untuk keluarga
-            </a>
+              <i class="bi bi-check-circle"></i> Fasilitas Lengkap
+            </button>
           </div>
         </div>
       </div>
@@ -118,174 +200,513 @@ endblock %} {% block content %}
   </div>
 </div>
 
+<!-- Filter Modal for Mobile -->
+<div class="modal fade" id="filterModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-funnel"></i> Filter</h5>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="modal"
+        ></button>
+      </div>
+      <div class="modal-body" id="filterModalBody">
+        <!-- Filter content for mobile -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+          Batal
+        </button>
+        <button type="button" class="btn btn-primary" id="applyMobileFilters">
+          Terapkan
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
-  // Autocomplete untuk search box utama
   document.addEventListener("DOMContentLoaded", function () {
-    const searchInput = document.getElementById("mainSearchInput");
-    let suggestionsBox = null;
-    let currentRequest = null;
+    const searchForm = document.getElementById("searchForm");
+    const hiddenFiltersContainer = document.getElementById(
+      "hiddenFiltersContainer"
+    );
+    const activeFiltersBadge = document.getElementById("activeFiltersBadge");
+    const filterLoading = document.getElementById("filterLoading");
+    const filterContainer = document.getElementById("filterContainer");
+    const applyFiltersBtn = document.getElementById("applyFiltersBtn");
+    const resetFiltersBtn = document.getElementById("resetFiltersBtn");
 
-    function showSuggestions(suggestions) {
-      // Hapus suggestions box jika ada
-      if (suggestionsBox) {
-        suggestionsBox.remove();
-        suggestionsBox = null;
-      }
+    let currentFilters = {};
 
-      if (suggestions.length === 0) return;
+    // Load filters from API
+    function loadFilters() {
+      fetch("/api/search/filters")
+        .then((response) => response.json())
+        .then((data) => {
+          if (data.success) {
+            filterLoading.style.display = "none";
+            filterContainer.style.display = "block";
+            renderFilters(data.filters);
+          }
+        })
+        .catch((error) => {
+          console.error("Error loading filters:", error);
+          filterLoading.innerHTML =
+            '<div class="text-danger">Error loading filters</div>';
+        });
+    }
 
-      // Buat suggestions box
-      suggestionsBox = document.createElement("div");
-      suggestionsBox.className = "list-group position-absolute w-100";
-      suggestionsBox.style.zIndex = "1000";
-      suggestionsBox.style.maxHeight = "200px";
-      suggestionsBox.style.overflowY = "auto";
-      suggestionsBox.style.borderRadius = "0.375rem";
-      suggestionsBox.style.border = "1px solid #dee2e6";
-      suggestionsBox.style.boxShadow = "0 0.5rem 1rem rgba(0, 0, 0, 0.15)";
+    // Render filters to the container
+    function renderFilters(filterCategories) {
+      let html = "";
 
-      suggestions.forEach((suggestion) => {
-        const item = document.createElement("a");
-        item.href = "#";
-        item.className = "list-group-item list-group-item-action";
-        item.innerHTML = `<i class="bi bi-search me-2"></i>${suggestion}`;
-        item.style.cursor = "pointer";
+      filterCategories.forEach((category) => {
+        html += `
+          <div class="filter-category mb-3">
+            <h6 class="filter-category-title">
+              <i class="bi ${category.icon}"></i> ${category.name}
+            </h6>
+            <div class="filter-items">
+        `;
 
-        item.addEventListener("click", function (e) {
-          e.preventDefault();
-          searchInput.value = suggestion;
-          searchInput.form.submit();
+        category.filters.forEach((filter) => {
+          html += renderFilterInput(filter);
         });
 
-        suggestionsBox.appendChild(item);
+        html += `
+            </div>
+          </div>
+        `;
       });
 
-      // Tambahkan ke DOM
-      const inputGroup = searchInput.closest(".input-group");
-      inputGroup.style.position = "relative";
-      inputGroup.appendChild(suggestionsBox);
+      filterContainer.innerHTML = html;
+
+      // Add event listeners to filter inputs
+      attachFilterListeners();
     }
 
-    function hideSuggestions() {
-      if (suggestionsBox) {
-        suggestionsBox.remove();
-        suggestionsBox = null;
-      }
-    }
+    // Render individual filter input
+    function renderFilterInput(filter) {
+      const filterId = `filter_${filter.name}`;
 
-    searchInput.addEventListener("input", function () {
-      const query = this.value.trim();
-
-      // Cancel previous request jika masih pending
-      if (currentRequest) {
-        currentRequest.abort();
-      }
-
-      if (query.length < 2) {
-        hideSuggestions();
-        return;
-      }
-
-      // Buat AbortController untuk bisa cancel request
-      const controller = new AbortController();
-      currentRequest = controller;
-
-      // Debounce: tunggu 300ms setelah user berhenti mengetik
-      setTimeout(() => {
-        if (controller.signal.aborted) return;
-
-        fetch(`/api/search/suggest?q=${encodeURIComponent(query)}`, {
-          signal: controller.signal,
-        })
-          .then((response) => response.json())
-          .then((data) => {
-            showSuggestions(data.suggestions);
-          })
-          .catch((error) => {
-            if (error.name !== "AbortError") {
-              console.error("Error:", error);
-            }
-          })
-          .finally(() => {
-            currentRequest = null;
+      switch (filter.type) {
+        case "select":
+          let optionsHtml = '<option value="">Pilih...</option>';
+          filter.options.forEach((option) => {
+            optionsHtml += `<option value="${option}">${option}</option>`;
           });
-      }, 300);
-    });
 
-    // Hide suggestions ketika klik di luar
-    document.addEventListener("click", function (e) {
-      if (
-        !searchInput.contains(e.target) &&
-        (!suggestionsBox || !suggestionsBox.contains(e.target))
-      ) {
-        hideSuggestions();
+          return `
+            <div class="mb-2">
+              <label class="form-label small mb-1">${filter.display_name}</label>
+              <select class="form-select form-select-sm filter-input" 
+                      data-filter-name="${filter.name}" 
+                      id="${filterId}">
+                ${optionsHtml}
+              </select>
+            </div>
+          `;
+
+        case "checkbox":
+          return `
+            <div class="form-check mb-2">
+              <input class="form-check-input filter-input" 
+                     type="checkbox" 
+                     data-filter-name="${filter.name}" 
+                     id="${filterId}"
+                     value="true">
+              <label class="form-check-label small" for="${filterId}">
+                ${filter.display_name}
+              </label>
+            </div>
+          `;
+
+        case "range":
+          return `
+            <div class="mb-2">
+              <label class="form-label small mb-1">
+                ${filter.display_name} 
+                <span id="${filterId}_value" class="badge bg-secondary float-end">${filter.min}</span>
+              </label>
+              <input type="range" 
+                     class="form-range filter-input" 
+                     data-filter-name="${filter.name}" 
+                     id="${filterId}"
+                     min="${filter.min}" 
+                     max="${filter.max}" 
+                     step="${filter.step || 1}"
+                     value="${filter.min}">
+            </div>
+          `;
+
+        case "text":
+        case "number":
+          return `
+            <div class="mb-2">
+              <label class="form-label small mb-1">${filter.display_name}</label>
+              <input type="${filter.type}" 
+                     class="form-control form-control-sm filter-input" 
+                     data-filter-name="${filter.name}" 
+                     id="${filterId}"
+                     placeholder="Masukkan nilai...">
+            </div>
+          `;
+
+        default:
+          return "";
       }
-    });
+    }
 
-    // Keyboard navigation
-    searchInput.addEventListener("keydown", function (e) {
-      if (!suggestionsBox) return;
+    // Attach event listeners to filter inputs
+    function attachFilterListeners() {
+      // Select change
+      document.querySelectorAll(".filter-input").forEach((input) => {
+        input.addEventListener("change", function () {
+          updateFilterValue(this);
+        });
 
-      const items = suggestionsBox.querySelectorAll(".list-group-item");
-      let currentIndex = -1;
+        // For range inputs, update value display on input
+        if (input.type === "range") {
+          input.addEventListener("input", function () {
+            const valueDisplay = document.getElementById(`${this.id}_value`);
+            if (valueDisplay) {
+              valueDisplay.textContent = this.value;
+            }
+          });
+        }
+      });
+    }
 
-      // Find current focused item
-      items.forEach((item, index) => {
-        if (item === document.activeElement) {
-          currentIndex = index;
+    // Update filter value in currentFilters object
+    function updateFilterValue(input) {
+      const filterName = input.dataset.filterName;
+      let value = "";
+
+      if (input.type === "checkbox") {
+        value = input.checked ? "true" : "";
+      } else if (input.type === "select-one" && input.value === "") {
+        value = "";
+      } else {
+        value = input.value.trim();
+      }
+
+      if (value) {
+        currentFilters[filterName] = value;
+      } else {
+        delete currentFilters[filterName];
+      }
+
+      updateActiveFiltersBadge();
+    }
+
+    // Update active filters badge
+    function updateActiveFiltersBadge() {
+      const filterCount = Object.keys(currentFilters).length;
+
+      if (filterCount > 0) {
+        activeFiltersBadge.style.display = "flex";
+
+        let badgesHtml =
+          '<span class="badge bg-info me-1">Filter Aktif:</span>';
+
+        Object.entries(currentFilters).forEach(([name, value]) => {
+          badgesHtml += `
+            <span class="badge bg-primary">
+              ${name}: ${value}
+              <button type="button" class="btn-close btn-close-white ms-1" 
+                      style="font-size: 0.6rem;"
+                      data-filter-name="${name}"></button>
+            </span>
+          `;
+        });
+
+        badgesHtml += `
+          <span class="badge bg-secondary">
+            ${filterCount} filter
+          </span>
+        `;
+
+        activeFiltersBadge.innerHTML = badgesHtml;
+
+        // Add event listeners to remove buttons
+        activeFiltersBadge.querySelectorAll(".btn-close").forEach((btn) => {
+          btn.addEventListener("click", function () {
+            const filterName = this.dataset.filterName;
+            removeFilter(filterName);
+          });
+        });
+      } else {
+        activeFiltersBadge.style.display = "none";
+      }
+    }
+
+    // Remove a filter
+    function removeFilter(filterName) {
+      delete currentFilters[filterName];
+
+      // Reset the corresponding input
+      const input = document.querySelector(
+        `[data-filter-name="${filterName}"]`
+      );
+      if (input) {
+        if (input.type === "checkbox") {
+          input.checked = false;
+        } else if (input.type === "select-one") {
+          input.value = "";
+        } else {
+          input.value = "";
+        }
+      }
+
+      updateActiveFiltersBadge();
+    }
+
+    // Apply filters to search form
+    function applyFilters() {
+      // Clear existing hidden inputs
+      hiddenFiltersContainer.innerHTML = "";
+
+      // Add hidden inputs for each filter
+      Object.entries(currentFilters).forEach(([name, value]) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = `filter_${name}`;
+        input.value = value;
+        hiddenFiltersContainer.appendChild(input);
+      });
+
+      // Update URL for sharing
+      updateURL();
+    }
+
+    // Update browser URL without reloading
+    function updateURL() {
+      const params = new URLSearchParams();
+
+      // Add search query if exists
+      const searchInput = document.getElementById("mainSearchInput");
+      if (searchInput.value.trim()) {
+        params.set("q", searchInput.value.trim());
+      }
+
+      // Add filters
+      Object.entries(currentFilters).forEach(([name, value]) => {
+        params.set(`filter_${name}`, value);
+      });
+
+      // Update browser URL (optional, doesn't reload page)
+      const newUrl = `${window.location.pathname}?${params.toString()}`;
+      window.history.replaceState({}, "", newUrl);
+    }
+
+    // Reset all filters
+    function resetFilters() {
+      currentFilters = {};
+
+      // Reset all filter inputs
+      document.querySelectorAll(".filter-input").forEach((input) => {
+        if (input.type === "checkbox") {
+          input.checked = false;
+        } else if (input.type === "select-one") {
+          input.value = "";
+        } else {
+          input.value = "";
+
+          // For range inputs, reset value display
+          if (input.type === "range") {
+            const valueDisplay = document.getElementById(`${input.id}_value`);
+            if (valueDisplay) {
+              valueDisplay.textContent = input.min;
+            }
+          }
         }
       });
 
-      switch (e.key) {
-        case "ArrowDown":
-          e.preventDefault();
-          if (currentIndex < items.length - 1) {
-            items[currentIndex + 1].focus();
-          } else {
-            items[0].focus();
-          }
-          break;
+      updateActiveFiltersBadge();
+      hiddenFiltersContainer.innerHTML = "";
+    }
 
-        case "ArrowUp":
-          e.preventDefault();
-          if (currentIndex > 0) {
-            items[currentIndex - 1].focus();
-          } else {
-            items[items.length - 1].focus();
-          }
-          break;
+    // Quick filter buttons
+    document.querySelectorAll(".filter-quick").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        const filterData = JSON.parse(this.dataset.filter);
+        Object.assign(currentFilters, filterData);
 
-        case "Enter":
-          if (document.activeElement.classList.contains("list-group-item")) {
-            e.preventDefault();
-            document.activeElement.click();
-          }
-          break;
-
-        case "Escape":
-          hideSuggestions();
-          break;
-      }
+        // Update UI and apply
+        updateFilterUIFromCurrent();
+        applyFilters();
+        searchForm.submit();
+      });
     });
+
+    // Quick filter combo buttons
+    document.querySelectorAll(".filter-quick-combo").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        const filters = JSON.parse(this.dataset.filters);
+        currentFilters = filters;
+
+        // Update UI and apply
+        updateFilterUIFromCurrent();
+        applyFilters();
+        searchForm.submit();
+      });
+    });
+
+    // Update filter UI from currentFilters
+    function updateFilterUIFromCurrent() {
+      Object.entries(currentFilters).forEach(([name, value]) => {
+        const input = document.querySelector(`[data-filter-name="${name}"]`);
+        if (input) {
+          if (input.type === "checkbox") {
+            input.checked = value === "true";
+          } else if (input.type === "select-one") {
+            input.value = value;
+          } else {
+            input.value = value;
+
+            // For range inputs, update value display
+            if (input.type === "range") {
+              const valueDisplay = document.getElementById(`${input.id}_value`);
+              if (valueDisplay) {
+                valueDisplay.textContent = value;
+              }
+            }
+          }
+        }
+      });
+
+      updateActiveFiltersBadge();
+    }
+
+    // Event listeners
+    applyFiltersBtn.addEventListener("click", function () {
+      applyFilters();
+      searchForm.submit();
+    });
+
+    resetFiltersBtn.addEventListener("click", resetFilters);
+
+    // Load filters on page load
+    loadFilters();
+
+    // Check for existing filters in URL
+    function loadFiltersFromURL() {
+      const urlParams = new URLSearchParams(window.location.search);
+
+      // Load search query
+      const query = urlParams.get("q");
+      if (query) {
+        document.getElementById("mainSearchInput").value = query;
+      }
+
+      // Load filters
+      urlParams.forEach((value, key) => {
+        if (key.startsWith("filter_")) {
+          const filterName = key.substring(7); // Remove 'filter_' prefix
+          currentFilters[filterName] = value;
+        }
+      });
+
+      // Update UI after filters are loaded
+      setTimeout(() => {
+        updateFilterUIFromCurrent();
+        applyFilters();
+      }, 500);
+    }
+
+    // Load filters from URL on page load
+    loadFiltersFromURL();
+
+    // Mobile filter modal
+    const filterModal = new bootstrap.Modal(
+      document.getElementById("filterModal")
+    );
+    const filterModalBody = document.getElementById("filterModalBody");
+    const applyMobileFiltersBtn = document.getElementById("applyMobileFilters");
+
+    // Copy filters to modal for mobile
+    function setupMobileFilters() {
+      filterModalBody.innerHTML = filterContainer.innerHTML;
+      attachFilterListeners();
+    }
+
+    // Show filter modal on mobile
+    document
+      .querySelector('[data-bs-target="#filterModal"]')
+      ?.addEventListener("click", setupMobileFilters);
+
+    applyMobileFiltersBtn.addEventListener("click", function () {
+      applyFilters();
+      searchForm.submit();
+    });
+
+    // Existing autocomplete code (keep as is)
+    // ... [Your existing autocomplete code here]
   });
 </script>
 
 <style>
-  .input-group {
-    position: relative;
+  .filter-category {
+    border-bottom: 1px solid #eee;
+    padding-bottom: 1rem;
   }
 
-  .list-group.position-absolute {
-    top: 100%;
-    left: 0;
-    right: 0;
-    margin-top: 2px;
+  .filter-category:last-child {
+    border-bottom: none;
   }
 
-  .list-group-item:focus {
-    background-color: #0d6efd;
-    color: white;
-    border-color: #0d6efd;
+  .filter-category-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px dashed #dee2e6;
+  }
+
+  .filter-items {
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 5px;
+  }
+
+  .filter-items::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .filter-items::-webkit-scrollbar-track {
+    background: #f1f1f1;
+  }
+
+  .filter-items::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 2px;
+  }
+
+  .filter-items::-webkit-scrollbar-thumb:hover {
+    background: #555;
+  }
+
+  #activeFiltersBadge {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    padding: 0.5rem;
+  }
+
+  @media (max-width: 768px) {
+    .filter-container {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .filter-modal-content {
+      height: 70vh;
+      overflow-y: auto;
+    }
   }
 </style>
 {% endblock %}

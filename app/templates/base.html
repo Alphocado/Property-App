@@ -63,6 +63,112 @@
         margin-right: 5px;
         margin-bottom: 5px;
       }
+      /* Filter Styles */
+      .filter-category {
+        border-bottom: 1px solid #dee2e6;
+        padding-bottom: 1rem;
+        margin-bottom: 1rem;
+      }
+
+      .filter-category:last-child {
+        border-bottom: none;
+        margin-bottom: 0;
+      }
+
+      .filter-category-title {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #495057;
+        margin-bottom: 0.75rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .filter-items {
+        max-height: 250px;
+        overflow-y: auto;
+        padding-right: 0.5rem;
+      }
+
+      .filter-items::-webkit-scrollbar {
+        width: 4px;
+      }
+
+      .filter-items::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 2px;
+      }
+
+      .filter-items::-webkit-scrollbar-thumb {
+        background: #adb5bd;
+        border-radius: 2px;
+      }
+
+      .filter-items::-webkit-scrollbar-thumb:hover {
+        background: #6c757d;
+      }
+
+      /* Active filters badge */
+      .active-filter-badge {
+        background: #e7f1ff;
+        border: 1px solid #cfe2ff;
+        border-radius: 0.375rem;
+        padding: 0.5rem;
+        margin-bottom: 1rem;
+      }
+
+      /* Range value display */
+      .range-value {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #6c757d;
+        background: #f8f9fa;
+        padding: 0.125rem 0.5rem;
+        border-radius: 1rem;
+      }
+
+      /* Mobile responsive */
+      @media (max-width: 768px) {
+        .filter-container {
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background: white;
+          z-index: 1050;
+          padding: 1rem;
+          overflow-y: auto;
+        }
+
+        .filter-items {
+          max-height: none;
+        }
+      }
+
+      /* Animation for filter changes */
+      .filter-transition-enter {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+
+      .filter-transition-enter-active {
+        opacity: 1;
+        transform: translateY(0);
+        transition: opacity 300ms, transform 300ms;
+      }
+
+      .filter-transition-exit {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .filter-transition-exit-active {
+        opacity: 0;
+        transform: translateY(-10px);
+        transition: opacity 300ms, transform 300ms;
+      }
     </style>
   </head>
   <body>

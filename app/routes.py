@@ -8,6 +8,7 @@ from .models import (
 )
 from .forms import PropertyForm, AttributeTypeForm, EditAttributeTypeForm, create_dynamic_property_form
 from .utils.search_engine import SmartSearchEngine
+from .utils.filter_generator import filter_generator
 import json as json_module
 from datetime import datetime
 
@@ -575,61 +576,178 @@ def search_property():
     """Halaman search utama dengan AI"""
     return render_template('search/search.html')
 
-
 @bp.route('/search/results', methods=['GET'])
 def search_results():
     """Halaman hasil pencarian"""
-    
-    query = request.args.get('q', '')
+    query = request.args.get('q', '').strip()
     page = request.args.get('page', 1, type=int)
     per_page = 20
     
-    if query:
-        # Gunakan search engine
-        engine = SmartSearchEngine()
-        search_result = engine.search(query)
-        
-        # Debug: print structure untuk melihat apa yang dikembalikan
-        print("Search result structure:", search_result.keys() if isinstance(search_result, dict) else "Not a dict")
-        
-        # Pastikan search_result memiliki struktur yang benar
-        if not search_result.get('success', False):
-            # Jika search gagal, tampilkan error
+    # Parse filter parameters
+    filters = {}
+    for key, value in request.args.items():
+        if key.startswith('filter_') and value:
+            filter_name = key[7:]  # Remove 'filter_' prefix
+            filters[filter_name] = value
+    
+    # Get available filters
+    attribute_types = AttributeType.query.all()
+    available_filters = []
+    for attr_type in attribute_types:
+        if attr_type.input_type == 'select' and attr_type.get_options_list():
+            available_filters.append({
+                'name': attr_type.name,
+                'display_name': attr_type.display_name,
+                'type': 'select',
+                'options': attr_type.get_options_list()
+            })
+    
+    # Categorize filters
+    from .utils.helpers import categorize_filters
+    categorized_filters = categorize_filters(attribute_types)
+    
+    if query or filters:
+        try:
+            # Initialize search engine
+            engine = SmartSearchEngine()
+            
+            if query:
+                # Use AI search
+                search_result = engine.search(query, limit=100)
+            else:
+                # Only filters, no query
+                search_result = {
+                    'success': True,
+                    'results': Property.query.all(),
+                    'scored_results': [],
+                    'total_results': Property.query.count(),
+                    'search_time_ms': 0,
+                    'message': 'Search by filters only'
+                }
+            
+            # Check if search was successful
+            if not search_result.get('success', False):
+                return render_template('search/results.html',
+                                     query=query,
+                                     results=[],
+                                     scored_results=[],
+                                     active_filters=filters,
+                                     available_filters=categorized_filters,
+                                     search_result=search_result,
+                                     page=page,
+                                     total_pages=1)
+            
+            # Get results
+            results = search_result.get('results', [])
+            scored_results = search_result.get('scored_results', [])
+            
+            # Apply filters if any
+            if filters:
+                filtered_results = []
+                filtered_scored_results = []
+                
+                for i, prop in enumerate(results):
+                    prop_attrs = {a.attribute_type.name: a.value for a in prop.attributes}
+                    matches_all = True
+                    
+                    for filter_name, filter_value in filters.items():
+                        if filter_name not in prop_attrs or str(prop_attrs[filter_name]) != str(filter_value):
+                            matches_all = False
+                            break
+                    
+                    if matches_all:
+                        filtered_results.append(prop)
+                        if i < len(scored_results):
+                            filtered_scored_results.append(scored_results[i])
+                
+                results = filtered_results
+                scored_results = filtered_scored_results
+            
+            # Pagination
+            total_results = len(results)
+            start_idx = (page - 1) * per_page
+            end_idx = start_idx + per_page
+            paginated_results = results[start_idx:end_idx]
+            
+            # Get corresponding scored results
+            paginated_scored_results = []
+            if scored_results:
+                # Create mapping for quick lookup
+                scored_map = {}
+                for scored in scored_results:
+                    if isinstance(scored, dict) and 'property' in scored:
+                        scored_map[scored['property'].id] = scored
+                
+                for prop in paginated_results:
+                    if prop.id in scored_map:
+                        paginated_scored_results.append(scored_map[prop.id])
+                    else:
+                        # Create default scored result
+                        paginated_scored_results.append({
+                            'property': prop,
+                            'score': 50,
+                            'match_type': 'filter_match',
+                            'match_reasons': ['Cocok dengan filter']
+                        })
+            else:
+                # Create default scored results
+                paginated_scored_results = [{
+                    'property': prop,
+                    'score': 50,
+                    'match_type': 'filter_match',
+                    'match_reasons': ['Cocok dengan filter']
+                } for prop in paginated_results]
+            
+            total_pages = max(1, (total_results + per_page - 1) // per_page)
+            
+            return render_template('search/results.html',
+                                 query=query,
+                                 results=paginated_results,
+                                 scored_results=paginated_scored_results,
+                                 active_filters=filters,
+                                 available_filters=categorized_filters,
+                                 search_result={
+                                     'success': True,
+                                     'parsed_query': search_result.get('parsed_query', {}),
+                                     'total_results': total_results,
+                                     'search_time_ms': search_result.get('search_time_ms', 0),
+                                     'error': None,
+                                     'message': search_result.get('message', 
+                                         f'Ditemukan {total_results} properti' + 
+                                         (' berdasarkan filter' if filters else ''))
+                                 },
+                                 page=page,
+                                 total_pages=total_pages)
+                                 
+        except Exception as e:
+            print(f"Search error: {e}")
+            import traceback
+            traceback.print_exc()
+            
             return render_template('search/results.html',
                                  query=query,
                                  results=[],
-                                 search_result=search_result,
+                                 scored_results=[],
+                                 active_filters=filters,
+                                 available_filters=categorized_filters,
+                                 search_result={
+                                     'success': False,
+                                     'error': str(e),
+                                     'total_results': 0
+                                 },
                                  page=page,
                                  total_pages=1)
-        
-        # Pagination manual
-        results = search_result.get('results', [])
-        scored_results = search_result.get('scored_results', [])
-        
-        start_idx = (page - 1) * per_page
-        end_idx = start_idx + per_page
-        paginated_results = results[start_idx:end_idx]
-        
-        # Pastikan kita memiliki parsed_query dalam struktur yang benar
-        parsed_query = search_result.get('parsed_query', {})
-        
-        return render_template('search/results.html',
-                             query=query,
-                             results=paginated_results,
-                             search_result={
-                                 'success': search_result.get('success', False),
-                                 'parsed_query': parsed_query,
-                                 'total_results': len(results),
-                                 'search_time_ms': search_result.get('search_time_ms', 0),
-                                 'scored_results': scored_results,
-                                 'error': search_result.get('error', None),
-                                 'suggestions': search_result.get('suggestions', {})
-                             },
-                             page=page,
-                             total_pages=max(1, (len(results) + per_page - 1) // per_page))
     
-    return redirect(url_for('main.search_property'))
-
+    # If no query and no filters, show empty search
+    return render_template('search/results.html',
+                         query='',
+                         results=[],
+                         scored_results=[],
+                         active_filters={},
+                         available_filters=categorized_filters,
+                         search_result={'success': True, 'total_results': 0},
+                         page=1,
+                         total_pages=1)
 
 @bp.route('/api/search/suggest', methods=['GET'])
 def search_suggestions():
@@ -653,6 +771,22 @@ def search_suggestions():
                        'suggestions': [], 
                        'error': str(e)})
 
+@bp.route('/api/search/filters', methods=['GET'])
+def get_search_filters():
+    """API endpoint untuk mendapatkan filter dinamis"""
+    try:
+        # Reload filters dari database
+        filter_generator.load_filters()
+        
+        filters = filter_generator.get_filters_for_display()
+        
+        return jsonify({
+            'success': True,
+            'filters': filters,
+            'total_filters': len([f for cat in filters for f in cat['filters']])
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/search/debug', methods=['GET'])
 def search_debug():
@@ -1260,7 +1394,7 @@ def utility_processor():
         if not photos_json:
             return []
         try:
-            return json.loads(photos_json)
+            return json_module.loads(photos_json)
         except:
             return []
     
@@ -1286,10 +1420,22 @@ def utility_processor():
                 })
         return result
     
+    def remove_filter_url(filter_name):
+        """Generate URL to remove a specific filter"""
+        import urllib.parse
+        params = request.args.copy()
+        
+        # Remove the specific filter
+        if f'filter_{filter_name}' in params:
+            del params[f'filter_{filter_name}']
+        
+        return url_for('main.search_results', **params)
+    
     return dict(
         get_photos_list=get_photos_list,
         format_price=format_price,
-        get_property_attributes=get_property_attributes
+        get_property_attributes=get_property_attributes,
+        remove_filter_url=remove_filter_url
     )
 
 
