@@ -159,22 +159,43 @@ Property AI Makassar{% endblock %} {% block content %}
           <div class="col-md-9">
             <div class="d-flex w-100 justify-content-between">
               <h6 class="mb-1">{{ result.name }}</h6>
-              <small>{{ "Rp {:,.0f}".format(result.price) }}</small>
+              <div>
+                <span class="badge bg-primary"
+                  >{{
+                  "%.0f"|format(search_result.scored_results[loop.index0].score)
+                  }}/100</span
+                >
+                <small class="text-muted ms-2"
+                  >{{ "Rp {:,.0f}".format(result.price) }}</small
+                >
+              </div>
             </div>
             <p class="mb-1">
               <i class="bi bi-geo-alt"></i> {{ result.location }}
             </p>
 
-            {% if search_result.scored_results and
-            search_result.scored_results[loop.index0].match_reasons %}
+            {% set match_type =
+            search_result.scored_results[loop.index0].match_type %}
+            <span
+              class="badge {% if match_type == 'exact' %}bg-success {% elif match_type == 'strong_partial' %}bg-info {% elif match_type == 'partial' %}bg-warning {% elif match_type == 'weak_partial' %}bg-secondary {% else %}bg-light text-dark{% endif %}"
+            >
+              {% if match_type == 'exact' %}Tepat {% elif match_type ==
+              'strong_partial' %}Sangat Cocok {% elif match_type == 'partial'
+              %}Cocok {% elif match_type == 'weak_partial' %}Agak Cocok {% else
+              %}Rekomendasi{% endif %}
+            </span>
+
+            <!-- Match reasons -->
+            {% if search_result.scored_results[loop.index0].match_reasons %}
             <div class="mt-2">
               {% for reason in
               search_result.scored_results[loop.index0].match_reasons %}
-              <span class="badge bg-info me-1">{{ reason }}</span>
+              <span class="badge bg-light text-dark me-1">{{ reason }}</span>
               {% endfor %}
             </div>
             {% endif %}
 
+            <!-- Attributes -->
             <div class="mt-2">
               {% for attr in result.attributes %}
               <span class="badge bg-secondary me-1">
@@ -182,6 +203,70 @@ Property AI Makassar{% endblock %} {% block content %}
               </span>
               {% endfor %}
             </div>
+
+            <!-- Scoring details (collapse) -->
+            {% if search_result.scored_results[loop.index0].scoring_details %}
+            <div class="mt-2">
+              <button
+                class="btn btn-sm btn-outline-secondary"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#scoringDetails{{ loop.index }}"
+              >
+                <i class="bi bi-graph-up"></i> Detail Scoring
+              </button>
+
+              <div class="collapse mt-2" id="scoringDetails{{ loop.index }}">
+                <div class="card card-body p-2 small">
+                  <!-- Attribute scoring -->
+                  {% set attr_score =
+                  search_result.scored_results[loop.index0].scoring_details.dimensions.attributes.score
+                  %} {% set attr_weight =
+                  search_result.scored_results[loop.index0].scoring_details.dimensions.attributes.weight
+                  %}
+                  <div class="mb-1">
+                    <span>Atribut: {{ attr_score }}/{{ attr_weight }}</span>
+                    <div class="progress" style="height: 5px">
+                      <div
+                        class="progress-bar"
+                        role="progressbar"
+                        style="width: {{ (attr_score/attr_weight*100)|round|int }}%"
+                      ></div>
+                    </div>
+                  </div>
+
+                  <!-- Semantic scoring -->
+                  {% set sem_score =
+                  search_result.scored_results[loop.index0].scoring_details.dimensions.semantic.score
+                  %} {% set sem_weight =
+                  search_result.scored_results[loop.index0].scoring_details.dimensions.semantic.weight
+                  %}
+                  <div class="mb-1">
+                    <span>Semantik: {{ sem_score }}/{{ sem_weight }}</span>
+                    <div class="progress" style="height: 5px">
+                      <div
+                        class="progress-bar bg-info"
+                        role="progressbar"
+                        style="width: {{ (sem_score/sem_weight*100)|round|int }}%"
+                      ></div>
+                    </div>
+                  </div>
+
+                  <!-- Learning bonus -->
+                  {% set learning_bonus =
+                  search_result.scored_results[loop.index0].learning_bonus %} {%
+                  if learning_bonus > 0 %}
+                  <div class="mb-1">
+                    <span>Bonus Pembelajaran: +{{ learning_bonus }}</span>
+                    <small class="text-muted"
+                      >(berdasarkan pola klik sebelumnya)</small
+                    >
+                  </div>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
           </div>
         </div>
       </a>

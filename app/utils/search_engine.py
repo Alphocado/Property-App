@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import Levenshtein
 from typing import Dict, List, Tuple, Optional, Callable
 from app.models import db, Property, AttributeType, PropertyAttribute, SearchHistory,ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
+from .scoring_engine import IntelligentScoringEngine
 
 # app/utils/search_engine.py - VERSION WITH LEARNING
 class SmartSearchEngine:
@@ -14,14 +15,16 @@ class SmartSearchEngine:
         self.threshold = 85
         self.pattern_handlers = []
         self.semantic_mappings = {}
-        self.learned_synonyms = {}
         self.search_history = []
         self.session_id = self._generate_session_id()
         
+        # Tambah scoring engine
+        self.scoring_engine = IntelligentScoringEngine()
+        
         # Learning parameters
-        self.click_weight = 0.3  # Berapa besar pengaruh click history pada scoring
-        self.ctr_weight = 0.2    # Berapa besar pengaruh CTR pada scoring
-        self.min_confidence = 0.3  # Minimum confidence untuk learned synonyms
+        self.click_weight = 0.3
+        self.ctr_weight = 0.2
+        self.min_confidence = 0.3
         
         self._load_data()
         self._register_pattern_handlers()
@@ -470,7 +473,7 @@ class SmartSearchEngine:
     # ============================================
     
     def search(self, query: str, limit: int = 50) -> Dict:
-        """Search dengan pembelajaran dari history"""
+        """Search dengan intelligent scoring"""
         start_time = datetime.now()
         
         try:
@@ -488,68 +491,53 @@ class SmartSearchEngine:
             if not all_properties:
                 return self._create_empty_search_result(query, parsed, start_time, "Tidak ada properti dalam database")
             
-            # LEVEL 1: Exact matches
-            exact_matches = []
+            # DAPATKAN SEMUA PROPERTI YANG RELEVAN (tidak perlu grouping exact/partial)
+            relevant_properties = []
             for prop in all_properties:
-                if self._is_exact_match(prop, parsed['filters']):
-                    exact_matches.append(prop)
+                if self._is_relevant(prop, parsed['filters'], query, parsed.get('pattern_name')):
+                    relevant_properties.append(prop)
             
-            # LEVEL 2: Partial matches
-            partial_matches = []
-            if not exact_matches or parsed.get('pattern_name') == 'apartment_not_noisy':
-                for prop in all_properties:
-                    if prop not in exact_matches:
-                        if self._is_partial_match(prop, parsed['filters'], query, parsed.get('pattern_name')):
-                            partial_matches.append(prop)
+            # Jika tidak ada yang relevan, beri rekomendasi
+            if not relevant_properties:
+                recommended = self._get_learning_based_recommendations(query, start_time)
+                return {
+                    **recommended,
+                    'parsed_query': parsed,
+                    'message': 'Tidak ditemukan properti yang sesuai. Berikut rekomendasi:'
+                }
             
-            # LEVEL 3: Learning-based matches (jika hasil sedikit)
-            learning_matches = []
-            total_matches = len(exact_matches) + len(partial_matches)
-            
-            if total_matches < 3:
-                learning_matches = self._get_learning_based_matches(query, parsed, all_properties)
-            
-            # Gabungkan semua hasil
-            all_matches = exact_matches + partial_matches + learning_matches
-            
-            if not all_matches:
-                all_matches = self._get_learning_based_recommendations(query, start_time)['results']
-                message = "Tidak ditemukan properti yang sesuai. Berikut rekomendasi berdasarkan pola pencarian:"
-            else:
-                if exact_matches:
-                    message = f"Ditemukan {len(exact_matches)} properti yang tepat sesuai kriteria"
-                    if partial_matches:
-                        message += f" dan {len(partial_matches)} properti dengan kriteria sebagian"
-                    if learning_matches and total_matches < 3:
-                        message += f" serta {len(learning_matches)} rekomendasi berdasarkan pola pencarian"
-                else:
-                    message = f"Ditemukan {len(partial_matches)} properti dengan kriteria sebagian"
-                    if learning_matches and total_matches < 3:
-                        message += f" dan {len(learning_matches)} rekomendasi berdasarkan pola pencarian"
-            
-            # Apply sorting jika ada
-            if parsed['filters'].get('sort_by') == 'price':
-                reverse = parsed['filters'].get('sort_order') == 'desc'
-                all_matches.sort(key=lambda x: x.price or 0, reverse=reverse)
-            
-            # Calculate scores DENGAN LEARNING FACTORS
+            # HITUNG SCORE DENGAN INTELLIGENT SCORING
             scored_results = []
-            for prop in all_matches[:limit]:
-                score, match_type = self._calculate_learning_enhanced_score(prop, parsed, query)
+            for prop in relevant_properties[:limit]:  # Apply limit early for performance
+                # Prepare context data untuk scoring
+                context = self._get_scoring_context(prop.id, query)
+                
+                # Gunakan intelligent scoring engine
+                score, match_type, scoring_details = self.scoring_engine.calculate_property_score(
+                    property=prop,
+                    parsed_query=parsed,
+                    original_query=query,
+                    context=context
+                )
+                
+                # Tambah learning bonus
+                learning_bonus = self._calculate_learning_bonus(prop.id, query, parsed)
+                final_score = min(100, score + learning_bonus)
                 
                 # Catat appearance untuk CTR calculation
                 self.record_search_appearance(prop.id)
                 
                 scored_results.append({
                     'property': prop,
-                    'score': score,
+                    'score': final_score,
                     'match_type': match_type,
-                    'match_reasons': self._get_learning_enhanced_reasons(prop, parsed, query)
+                    'scoring_details': scoring_details,
+                    'match_reasons': scoring_details.get('match_reasons', []),
+                    'learning_bonus': learning_bonus
                 })
             
-            # Sort by score (kecuali sudah di-sort by price)
-            if parsed['filters'].get('sort_by') != 'price':
-                scored_results.sort(key=lambda x: x['score'], reverse=True)
+            # Sort by score
+            scored_results.sort(key=lambda x: x['score'], reverse=True)
             
             # Log search
             self._log_search(query, len(scored_results))
@@ -562,13 +550,114 @@ class SmartSearchEngine:
                 'total_results': len(scored_results),
                 'search_time_ms': (datetime.now() - start_time).total_seconds() * 1000,
                 'success': True,
-                'message': message,
-                'has_learning_results': len(learning_matches) > 0
+                'message': f"Ditemukan {len(scored_results)} properti yang relevan"
             }
             
         except Exception as e:
             print(f"Search error: {e}")
             return self._create_error_result(query, e, start_time)
+    
+    def _is_relevant(self, property, filters: Dict, query: str, pattern_name: str = None) -> bool:
+        """Cek apakah properti relevan dengan query (lebih longgar dari exact/partial)"""
+        try:
+            query_lower = query.lower()
+            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
+            
+            # SPECIAL PATTERN: "apartemen tidak berisik"
+            if pattern_name == 'apartment_not_noisy':
+                return 'apartemen' in property.name.lower()
+            
+            # Check property type
+            if filters.get('property_type'):
+                prop_type = filters['property_type'].lower()
+                if prop_type in property.name.lower():
+                    return True
+            
+            # Check attributes (minimal satu match)
+            for attr_name, expected_value in filters.get('attributes', {}).items():
+                if attr_name in property_attrs and property_attrs[attr_name] == expected_value:
+                    return True
+            
+            # Check location
+            if filters.get('location'):
+                loc = filters['location'].lower()
+                if loc in property.location.lower():
+                    return True
+            
+            # Check text match (lebih longgar)
+            search_text = f"{property.name} {property.description}".lower()
+            query_words = query_lower.split()
+            
+            for word in query_words:
+                if len(word) > 3 and word in search_text:
+                    return True
+            
+            # Check for semantic matches in property description/name
+            semantic_keywords = ['aman', 'bersih', 'tenang', 'bebas', 'bagus', 'baik']
+            for keyword in semantic_keywords:
+                if keyword in query_lower and keyword in search_text:
+                    return True
+            
+            return False
+            
+        except:
+            return False
+    
+    def _get_scoring_context(self, property_id: int, query: str) -> Dict:
+        """Dapatkan context data untuk scoring"""
+        context = {}
+        
+        try:
+            # Get popularity data
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if popularity and popularity.search_appearances >= 3:
+                context['popularity'] = popularity.click_through_rate
+            
+            # Get click history for this query pattern
+            normalized_query = self.normalize_query(query)['normalized']
+            pattern_key = self._extract_pattern_key(normalized_query)
+            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            
+            if pattern:
+                click_counts = pattern.get_click_counts()
+                clicks = click_counts.get(str(property_id), 0)
+                context['query_clicks'] = clicks
+        
+        except Exception as e:
+            print(f"Error getting scoring context: {e}")
+        
+        return context
+      
+    def _calculate_learning_bonus(self, property_id: int, query: str, parsed: Dict) -> int:
+        """Hitung learning bonus untuk scoring"""
+        bonus = 0
+        
+        try:
+            # Click history bonus
+            normalized_query = self.normalize_query(query)['normalized']
+            pattern_key = self._extract_pattern_key(normalized_query)
+            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            
+            if pattern:
+                click_counts = pattern.get_click_counts()
+                clicks = click_counts.get(str(property_id), 0)
+                bonus += min(clicks * 2, 10)  # Max 10 points for clicks
+            
+            # CTR bonus
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if popularity and popularity.search_appearances >= 5:
+                ctr = popularity.click_through_rate
+                if ctr > 0.3:
+                    bonus += 8
+                elif ctr > 0.2:
+                    bonus += 5
+                elif ctr > 0.1:
+                    bonus += 3
+        
+        except:
+            pass
+        
+        return bonus
     
     def _calculate_learning_enhanced_score(self, property, parsed: Dict, query: str) -> Tuple[int, str]:
         """Hitung score DENGAN faktor pembelajaran"""
