@@ -1,0 +1,10 @@
+{% extends "base.html" %} {% block content %}
+<div class="container mt-5 text-center">
+  <h1 class="display-1">500</h1>
+  <h2>Kesalahan Server</h2>
+  <p>Terjadi kesalahan internal pada server.</p>
+  <a href="{{ url_for('main.index') }}" class="btn btn-primary">
+    Kembali ke Beranda
+  </a>
+</div>
+{% endblock %}
