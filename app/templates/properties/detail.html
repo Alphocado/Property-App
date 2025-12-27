@@ -1,3 +1,25 @@
+<!-- templates/properties/detail.html - Tambahkan di bagian atas -->
+{% if request.args.get('from_search') %}
+<script>
+  // Jika datang dari search, track click
+  document.addEventListener('DOMContentLoaded', function() {
+      const searchQuery = "{{ request.args.get('search_query', '') }}";
+      const propertyId = {{ property.id }};
+
+      if (searchQuery) {
+          fetch('/api/search/click', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({
+                  query: searchQuery,
+                  property_id: propertyId
+              })
+          });
+      }
+  });
+</script>
+{% endif %}
+
 <!-- app/templates/properties/detail.html -->
 {% extends "base.html" %} {% block title %}{{ property.name }} - Property AI
 Makassar{% endblock %} {% block content %}

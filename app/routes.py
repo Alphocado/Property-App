@@ -124,81 +124,411 @@ def test_db():
 # Route untuk menambahkan sample data
 @bp.route('/test/seed')
 def seed_data():
+  import json
+
   # Hapus semua data existing
   db.session.query(PropertyAttribute).delete()
   db.session.query(Property).delete()
   db.session.query(AttributeType).delete()
-  
-  # Tambah sample attribute types
-  banjir_type = AttributeType(
-    name='banjir',
-    display_name='Rawan Banjir',
-    input_type='select'
-  )
-  banjir_type.set_options_list(['bebas', 'sedang', 'rawan'])
-  
-  suara_type = AttributeType(
-    name='suara',
-    display_name='Tingkat Kebisingan',
-    input_type='select'
-  )
-  suara_type.set_options_list(['tenang', 'sedang', 'berisik'])
-  
-  db.session.add(banjir_type)
-  db.session.add(suara_type)
   db.session.commit()
-  
-  # Tambah sample properties
-  property1 = Property(
-    name='Rumah Mewah di Panakkukang',
+
+  # -------------------------
+  # Tambah attribute types (bahasa Indonesia)
+  # -------------------------
+  types = []
+
+  types.append(AttributeType(name='nama_developer', display_name='Nama Developer', input_type='text'))
+  types.append(AttributeType(name='tipe_rumah', display_name='Tipe Rumah', input_type='select'))
+  types[-1].set_options_list(['36/72', '45/90', '60/120', '54/120'])
+
+  types.append(AttributeType(name='pondasi', display_name='Pondasi', input_type='select'))
+  types[-1].set_options_list(['batu kali', 'batu gunung', 'fondasi beton'])
+
+  types.append(AttributeType(name='material_lantai', display_name='Material Lantai', input_type='select'))
+  types[-1].set_options_list(['keramik', 'ubin', 'parket', 'marmer'])
+
+  types.append(AttributeType(name='ukuran_lantai', display_name='Ukuran Lantai (cm)', input_type='text'))
+  types.append(AttributeType(name='dinding', display_name='Dinding', input_type='select'))
+  types[-1].set_options_list(['bata ringan', 'bata merah', 'batako'])
+
+  types.append(AttributeType(name='dinding_dicat', display_name='Dinding Sudah Dicat', input_type='select'))
+  types[-1].set_options_list(['ya', 'tidak'])
+
+  types.append(AttributeType(name='rangka_atap', display_name='Rangka Atap', input_type='select'))
+  types[-1].set_options_list(['baja ringan', 'kayu'])
+
+  types.append(AttributeType(name='penutup_atap', display_name='Penutup Atap', input_type='select'))
+  types[-1].set_options_list(['spandek', 'genteng tanah', 'genteng beton', 'metal'])
+
+  types.append(AttributeType(name='kusen', display_name='Kusen', input_type='select'))
+  types[-1].set_options_list(['kayu kls 2', 'aluminium', 'PVC'])
+
+  types.append(AttributeType(name='daun_pintu', display_name='Daun Pintu', input_type='select'))
+  types[-1].set_options_list(['double tripleks', 'panel', 'kayu'])
+
+  types.append(AttributeType(name='pintu_km', display_name='Pintu Kamar Mandi', input_type='select'))
+  types[-1].set_options_list(['aluminium', 'kayu', 'PVC'])
+
+  types.append(AttributeType(name='rangka_plafon', display_name='Rangka Plafon', input_type='select'))
+  types[-1].set_options_list(['hollo', 'besi', 'kayu'])
+
+  types.append(AttributeType(name='plafon', display_name='Plafon', input_type='select'))
+  types[-1].set_options_list(['eternit', 'gypsum', 'PVC'])
+
+  types.append(AttributeType(name='sanitair', display_name='Sanitair / Kloset', input_type='select'))
+  types[-1].set_options_list(['kloset jongkok', 'kloset duduk', 'separet'])
+
+  types.append(AttributeType(name='sumber_air', display_name='Sumber Air Bersih', input_type='select'))
+  types[-1].set_options_list(['sumur', 'sumur bor', 'PDAM', 'sumur got'])
+
+  types.append(AttributeType(name='listrik', display_name='Listrik', input_type='select'))
+  types[-1].set_options_list(['PLN 900 W', 'PLN 1300 W', 'PLN 2200 W'])
+
+  types.append(AttributeType(name='kondisi_jalan', display_name='Kondisi Jalan', input_type='select'))
+  types[-1].set_options_list(['sirtu', 'aspal', 'beton'])
+
+  types.append(AttributeType(name='jumlah_kamar_tidur', display_name='Jumlah Kamar Tidur', input_type='number'))
+  types.append(AttributeType(name='jumlah_kamar_mandi', display_name='Jumlah Kamar Mandi', input_type='number'))
+
+  types.append(AttributeType(name='kapasitas_carport', display_name='Kapasitas Carport (mobil)', input_type='number'))
+  types.append(AttributeType(name='jenis_carport', display_name='Jenis Carport', input_type='select'))
+  types[-1].set_options_list(['rabat beton', 'paving', 'batu'])
+
+  types.append(AttributeType(name='kanopi', display_name='Kanopi', input_type='select'))
+  types[-1].set_options_list(['rangka baja ringan', 'baja holo', 'kayu'])
+
+  types.append(AttributeType(name='struktur', display_name='Struktur Bangunan', input_type='select'))
+  types[-1].set_options_list(['beton bertulang', 'baja', 'kayu'])
+
+  # Simpan semua attribute types
+  for t in types:
+    db.session.add(t)
+  db.session.commit()
+
+  # -------------------------
+  # Tambah sample properties (lama + baru)
+  # -------------------------
+  props = []
+
+  # existing 4 (tetap ada)
+  props.append(Property(
+    name='Jenetallasa Residence - Cluster A',
+    location='Jenetallasa, Gowa',
+    price=750000000,
+    description='Perumahan cluster nyaman dekat akses tol dan pusat kota.',
+    photos=json.dumps([
+      'https://images.unsplash.com/photo-1572120360610-d971b9d7767c?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
+    ])
+  ))
+
+  props.append(Property(
+    name='Green Park Jenetallasa',
+    location='Jenetallasa, Gowa',
+    price=1250000000,
+    description='Rumah tipe besar dengan taman dan carport luas.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1580587771525-78b9dba3b914?q=80&w=1374&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  props.append(Property(
+    name='Mawar Residence',
+    location='Bontomarannu, Gowa',
+    price=560000000,
+    description='Rumah ekonomis cocok keluarga kecil, akses sekolah dekat.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1588880331179-bc9b93a8cb5e?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  props.append(Property(
+    name='Panakkukang View House',
     location='Panakkukang, Makassar',
-    price=1500000000,
-    description='Rumah mewah 3 kamar dengan taman luas',
-    photos=json.dumps(['https://via.placeholder.com/300x200/FF0000/FFFFFF?text=Rumah+1'])
-  )
-  
-  property2 = Property(
-    name='Apartemen BTP Sudirman',
-    location='BTP, Makassar',
-    price=800000000,
-    description='Apartemen 2 kamar dengan view kota',
-    photos=json.dumps(['https://via.placeholder.com/300x200/00FF00/FFFFFF?text=Rumah+2'])
-  )
-  
-  db.session.add(property1)
-  db.session.add(property2)
+    price=2100000000,
+    description='Rumah premium, pemandangan kota, struktur beton bertulang.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  # ---- Properti tambahan yang diminta ----
+  props.append(Property(
+    name='Bukit Indah Residence',
+    location='Tallo, Makassar',
+    price=980000000,
+    description='Cluster di dataran tinggi, lingkungan hijau dan akses perumahan terencana.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1434082033009-b81d41d32e1c?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  props.append(Property(
+    name='Cendana Hills',
+    location='Sungguminasa, Gowa',
+    price=660000000,
+    description='Perumahan keluarga menengah, dekat pasar dan sekolah.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1570129477492-45c003edd2be?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  props.append(Property(
+    name='Permata Regency',
+    location='Biringkanaya, Makassar',
+    price=1450000000,
+    description='Rumah modern minimalis, keamanan 24 jam dan fasilitas taman bermain.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1568605114967-8130f3a36994?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  props.append(Property(
+    name='Sudirman Studio House',
+    location='Sudirman, Makassar',
+    price=420000000,
+    description='Rumah tipe studio cocok untuk pasangan muda atau investasi sewa.',
+    photos=json.dumps(['https://images.unsplash.com/photo-1583608205776-bfd35f0d9f83?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'])
+  ))
+
+  # tambahkan lebih banyak jika mau
+  for p in props:
+    db.session.add(p)
   db.session.commit()
-  
-  # Tambah atribut untuk property1
-  attr1 = PropertyAttribute(
-    property_id=property1.id,
-    attribute_type_id=banjir_type.id,
-    value='bebas'
-  )
-  
-  attr2 = PropertyAttribute(
-    property_id=property1.id,
-    attribute_type_id=suara_type.id,
-    value='tenang'
-  )
-  
-  # Atribut untuk property2
-  attr3 = PropertyAttribute(
-    property_id=property2.id,
-    attribute_type_id=banjir_type.id,
-    value='sedang'
-  )
-  
-  attr4 = PropertyAttribute(
-    property_id=property2.id,
-    attribute_type_id=suara_type.id,
-    value='berisik'
-  )
-  
-  db.session.add_all([attr1, attr2, attr3, attr4])
+
+  # -------------------------
+  # Tambah PropertyAttributes (nilai disesuaikan)
+  # -------------------------
+  at_map = {t.name: t.id for t in db.session.query(AttributeType).all()}
+
+  attrs = []
+
+  # Property 1 (Cluster A) - contoh nilai
+  p1 = props[0]
+  attrs += [
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['nama_developer'], value='PT. Anugrah Pratama Gowa'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['tipe_rumah'], value='36/72'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['pondasi'], value='batu kali'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['material_lantai'], value='keramik'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['ukuran_lantai'], value='40x40'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['dinding'], value='bata ringan'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['dinding_dicat'], value='ya'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['rangka_atap'], value='baja ringan'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['penutup_atap'], value='spandek'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['kusen'], value='kayu kls 2'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['daun_pintu'], value='double tripleks'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['pintu_km'], value='aluminium'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['rangka_plafon'], value='hollo'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['plafon'], value='eternit'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['sanitair'], value='kloset jongkok'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['sumber_air'], value='sumur got'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['listrik'], value='PLN 900 W'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['kondisi_jalan'], value='sirtu'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='2'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='1'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['kapasitas_carport'], value='2'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['jenis_carport'], value='rabat beton'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['kanopi'], value='rangka baja ringan'),
+    PropertyAttribute(property_id=p1.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Property 2 (Green Park)
+  p2 = props[1]
+  attrs += [
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['nama_developer'], value='PT. Cahaya Properti'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['tipe_rumah'], value='54/120'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['pondasi'], value='fondasi beton'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['material_lantai'], value='marmer'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['ukuran_lantai'], value='60x60'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['dinding'], value='bata ringan'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['dinding_dicat'], value='ya'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['rangka_atap'], value='baja ringan'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['penutup_atap'], value='genteng beton'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['kusen'], value='aluminium'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['daun_pintu'], value='panel'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['pintu_km'], value='PVC'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['rangka_plafon'], value='besi'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['plafon'], value='gypsum'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['sanitair'], value='kloset duduk'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['sumber_air'], value='PDAM'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['listrik'], value='PLN 2200 W'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['kondisi_jalan'], value='beton'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='4'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='3'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['kapasitas_carport'], value='2'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['jenis_carport'], value='paving'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['kanopi'], value='rangka baja ringan'),
+    PropertyAttribute(property_id=p2.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Property 3 (Mawar Residence)
+  p3 = props[2]
+  attrs += [
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['nama_developer'], value='PT. Mawar Properti'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['tipe_rumah'], value='36/72'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['pondasi'], value='batu gunung'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['material_lantai'], value='keramik'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['ukuran_lantai'], value='40x40'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['dinding'], value='bata merah'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['dinding_dicat'], value='tidak'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['rangka_atap'], value='kayu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['penutup_atap'], value='genteng tanah'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['kusen'], value='kayu kls 2'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['daun_pintu'], value='kayu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['pintu_km'], value='kayu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['rangka_plafon'], value='kayu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['plafon'], value='eternit'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['sanitair'], value='kloset jongkok'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['sumber_air'], value='sumur'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['listrik'], value='PLN 900 W'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['kondisi_jalan'], value='sirtu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='2'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='1'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['kapasitas_carport'], value='1'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['jenis_carport'], value='batu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['kanopi'], value='kayu'),
+    PropertyAttribute(property_id=p3.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Property 4 (Panakkukang View) - premium
+  p4 = props[3]
+  attrs += [
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['nama_developer'], value='PT. Elite Developer'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['tipe_rumah'], value='60/120'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['pondasi'], value='fondasi beton'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['material_lantai'], value='marmer'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['ukuran_lantai'], value='80x80'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['dinding'], value='bata ringan'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['dinding_dicat'], value='ya'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['rangka_atap'], value='baja ringan'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['penutup_atap'], value='metal'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['kusen'], value='aluminium'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['daun_pintu'], value='panel'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['pintu_km'], value='PVC'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['rangka_plafon'], value='hollo'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['plafon'], value='gypsum'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['sanitair'], value='kloset duduk'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['sumber_air'], value='PDAM'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['listrik'], value='PLN 2200 W'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['kondisi_jalan'], value='aspal'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='5'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='4'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['kapasitas_carport'], value='3'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['jenis_carport'], value='rabat beton'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['kanopi'], value='rangka baja ringan'),
+    PropertyAttribute(property_id=p4.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # --------- Attributes untuk properti tambahan ----------
+  # Property 5 (Bukit Indah Residence)
+  p5 = props[4]
+  attrs += [
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['nama_developer'], value='PT. Bukit Sejahtera'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['tipe_rumah'], value='45/90'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['pondasi'], value='batu kali'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['material_lantai'], value='parket'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['ukuran_lantai'], value='50x50'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['dinding'], value='bata ringan'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['dinding_dicat'], value='ya'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['rangka_atap'], value='baja ringan'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['penutup_atap'], value='genteng beton'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['kusen'], value='aluminium'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['daun_pintu'], value='panel'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['pintu_km'], value='PVC'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['rangka_plafon'], value='besi'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['plafon'], value='gypsum'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['sanitair'], value='kloset duduk'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['sumber_air'], value='sumur bor'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['listrik'], value='PLN 1300 W'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['kondisi_jalan'], value='aspal'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='3'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='2'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['kapasitas_carport'], value='2'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['jenis_carport'], value='paving'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['kanopi'], value='rangka baja ringan'),
+    PropertyAttribute(property_id=p5.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Property 6 (Cendana Hills)
+  p6 = props[5]
+  attrs += [
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['nama_developer'], value='PT. Cendana Properti'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['tipe_rumah'], value='36/72'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['pondasi'], value='batu gunung'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['material_lantai'], value='keramik'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['ukuran_lantai'], value='40x40'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['dinding'], value='bata merah'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['dinding_dicat'], value='tidak'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['rangka_atap'], value='kayu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['penutup_atap'], value='genteng tanah'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['kusen'], value='kayu kls 2'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['daun_pintu'], value='kayu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['pintu_km'], value='kayu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['rangka_plafon'], value='kayu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['plafon'], value='eternit'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['sanitair'], value='kloset jongkok'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['sumber_air'], value='sumur'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['listrik'], value='PLN 900 W'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['kondisi_jalan'], value='sirtu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='2'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='1'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['kapasitas_carport'], value='1'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['jenis_carport'], value='batu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['kanopi'], value='kayu'),
+    PropertyAttribute(property_id=p6.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Property 7 (Permata Regency)
+  p7 = props[6]
+  attrs += [
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['nama_developer'], value='PT. Permata Nusantara'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['tipe_rumah'], value='54/120'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['pondasi'], value='fondasi beton'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['material_lantai'], value='marmer'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['ukuran_lantai'], value='70x70'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['dinding'], value='bata ringan'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['dinding_dicat'], value='ya'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['rangka_atap'], value='baja ringan'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['penutup_atap'], value='metal'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['kusen'], value='aluminium'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['daun_pintu'], value='panel'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['pintu_km'], value='PVC'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['rangka_plafon'], value='hollo'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['plafon'], value='gypsum'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['sanitair'], value='kloset duduk'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['sumber_air'], value='PDAM'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['listrik'], value='PLN 2200 W'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['kondisi_jalan'], value='aspal'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='4'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='3'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['kapasitas_carport'], value='2'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['jenis_carport'], value='rabat beton'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['kanopi'], value='rangka baja ringan'),
+    PropertyAttribute(property_id=p7.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Property 8 (Sudirman Studio House)
+  p8 = props[7]
+  attrs += [
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['nama_developer'], value='PT. Studio Properti'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['tipe_rumah'], value='36/72'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['pondasi'], value='batu kali'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['material_lantai'], value='ubin'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['ukuran_lantai'], value='30x30'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['dinding'], value='batako'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['dinding_dicat'], value='ya'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['rangka_atap'], value='kayu'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['penutup_atap'], value='spandek'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['kusen'], value='PVC'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['daun_pintu'], value='double tripleks'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['pintu_km'], value='aluminium'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['rangka_plafon'], value='besi'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['plafon'], value='PVC'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['sanitair'], value='kloset jongkok'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['sumber_air'], value='sumur'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['listrik'], value='PLN 900 W'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['kondisi_jalan'], value='aspal'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['jumlah_kamar_tidur'], value='1'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['jumlah_kamar_mandi'], value='1'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['kapasitas_carport'], value='0'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['jenis_carport'], value='-'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['kanopi'], value='-'),
+    PropertyAttribute(property_id=p8.id, attribute_type_id=at_map['struktur'], value='beton bertulang'),
+  ]
+
+  # Simpan semua attributes
+  db.session.add_all(attrs)
   db.session.commit()
-  
-  return jsonify({'message': 'Sample data added successfully!'})
+
+  return jsonify({'message': 'Sample data (perumahan + atribut lengkap) added successfully!'})
+
   
 
 @bp.route('/properties/add', methods=['GET', 'POST'])
@@ -257,22 +587,29 @@ def add_property():
   
   return render_template('properties/add.html', form=form, attribute_types=attribute_types)
 
+
 @bp.route('/properties/<int:id>')
 def property_detail(id):
-  """Detail property"""
-  property = Property.query.get_or_404(id)
-  
-  # Convert photos from JSON string to list for template
-  photos_list = []
-  if property.photos:
-    try:
-      photos_list = json_module.loads(property.photos)
-    except:
-      photos_list = []
-  
-  return render_template('properties/detail.html', 
-             property=property, 
-             photos_list=photos_list)
+    """Detail property dengan tracking dari search"""
+    property = Property.query.get_or_404(id)
+    
+    # Convert photos dari JSON
+    photos_list = []
+    if property.photos:
+        try:
+            photos_list = json_module.loads(property.photos)
+        except:
+            photos_list = []
+    
+    # Cek jika datang dari search
+    from_search = request.args.get('from_search', 'false') == 'true'
+    search_query = request.args.get('search_query', '')
+    
+    return render_template('properties/detail.html', 
+                         property=property, 
+                         photos_list=photos_list,
+                         from_search=from_search,
+                         search_query=search_query)
 
 @bp.route('/properties/<int:id>/edit', methods=['GET', 'POST'])
 def edit_property(id):
@@ -589,8 +926,8 @@ def search_results():
     
     if query:
         # Gunakan search engine
-        search_engine = SmartSearchEngine()
-        search_result = search_engine.search(query)
+        engine = SmartSearchEngine()
+        search_result = engine.search(query)
         
         # Debug: print structure untuk melihat apa yang dikembalikan
         print("Search result structure:", search_result.keys() if isinstance(search_result, dict) else "Not a dict")
@@ -639,8 +976,8 @@ def search_suggestions():
     query = request.args.get('q', '')
     
     if len(query) >= 2:  # Minimal 2 karakter
-        search_engine = SmartSearchEngine()
-        suggestions = search_engine.get_search_suggestions(query)
+        engine = SmartSearchEngine()
+        suggestions = engine.get_search_suggestions(query)
         
         return jsonify({
             'query': query,
@@ -655,12 +992,132 @@ def search_debug():
     query = request.args.get('q', '')
     
     if query:
-        search_engine = SmartSearchEngine()
-        parsed = search_engine.parse_natural_language(query)
+        engine = SmartSearchEngine()
+        parsed = engine.parse_natural_language(query)
         
         return jsonify(parsed)
     
     return jsonify({'error': 'No query provided'})
+
+# app/routes.py - TAMBAHKAN ENDPOINTS UNTUK LEARNING
+
+@bp.route('/api/search/click', methods=['POST'])
+def record_search_click():
+    """API endpoint untuk mencatat klik pada properti dari hasil search"""
+    try:
+        data = request.json
+        query = data.get('query', '')
+        property_id = data.get('property_id', 0)
+        
+        if not query or not property_id:
+            return jsonify({
+                'success': False,
+                'error': 'Missing query or property_id'
+            }), 400
+        
+        search_engine = SmartSearchEngine()
+        success = search_engine.record_click(query, property_id)
+        
+        return jsonify({
+            'success': success,
+            'message': 'Click recorded successfully' if success else 'Failed to record click'
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@bp.route('/api/search/learning/stats')
+def get_learning_stats():
+    """API endpoint untuk melihat statistik pembelajaran"""
+    try:
+        # Hitung total clicks
+        total_clicks = ClickHistory.query.count()
+        
+        # Hitung total search patterns
+        total_patterns = SearchPattern.query.count()
+        
+        # Pattern terpopuler
+        popular_patterns = SearchPattern.query.order_by(
+            SearchPattern.usage_count.desc()
+        ).limit(5).all()
+        
+        # Properti terpopuler
+        popular_properties = PropertyPopularity.query.order_by(
+            PropertyPopularity.total_clicks.desc()
+        ).limit(5).all()
+        
+        # Sinonim yang dipelajari
+        learned_synonyms = LearnedSynonym.query.order_by(
+            LearnedSynonym.confidence.desc()
+        ).limit(10).all()
+        
+        return jsonify({
+            'success': True,
+            'stats': {
+                'total_clicks': total_clicks,
+                'total_patterns': total_patterns,
+                'popular_patterns': [
+                    {
+                        'pattern_key': p.pattern_key,
+                        'usage_count': p.usage_count,
+                        'click_count': len(p.get_clicked_properties())
+                    }
+                    for p in popular_patterns
+                ],
+                'popular_properties': [
+                    {
+                        'property_id': p.property_id,
+                        'total_clicks': p.total_clicks,
+                        'ctr': p.click_through_rate
+                    }
+                    for p in popular_properties
+                ],
+                'learned_synonyms': [
+                    {
+                        'original': s.original_word,
+                        'synonym': s.synonym_word,
+                        'confidence': s.confidence,
+                        'source': s.source
+                    }
+                    for s in learned_synonyms
+                ]
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@bp.route('/api/search/learning/clear', methods=['POST'])
+def clear_learning_data():
+    """API endpoint untuk menghapus data pembelajaran (debug only)"""
+    try:
+        # Hanya untuk development
+        ClickHistory.query.delete()
+        SearchPattern.query.delete()
+        LearnedSynonym.query.delete()
+        PropertyPopularity.query.delete()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'All learning data cleared'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
 @bp.route('/test/search')
 def test_search_debug():
@@ -685,3 +1142,12 @@ def test_search_debug():
             'error': result.get('error', None)
         }
     })
+
+@bp.route('/admin/learning')
+def learning_monitor():
+    """Halaman monitor untuk learning system"""
+    from .utils.search_engine import SmartSearchEngine
+    engine = SmartSearchEngine()
+    stats = engine.get_learning_stats()
+    
+    return render_template('admin/learning.html', stats=stats)

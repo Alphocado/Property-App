@@ -2,33 +2,52 @@
 import re
 import json
 import random
-from datetime import datetime
+import hashlib
+from datetime import datetime, timedelta
 import Levenshtein
 from typing import Dict, List, Tuple, Optional, Callable
-from app.models import db, Property, AttributeType, PropertyAttribute, SearchHistory
+from app.models import db, Property, AttributeType, PropertyAttribute, SearchHistory,ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
 
+# app/utils/search_engine.py - VERSION WITH LEARNING
 class SmartSearchEngine:
     def __init__(self):
         self.threshold = 85
-        self.pattern_handlers = []  # List of (pattern, handler_function)
+        self.pattern_handlers = []
         self.semantic_mappings = {}
+        self.learned_synonyms = {}
         self.search_history = []
+        self.session_id = self._generate_session_id()
+        
+        # Learning parameters
+        self.click_weight = 0.3  # Berapa besar pengaruh click history pada scoring
+        self.ctr_weight = 0.2    # Berapa besar pengaruh CTR pada scoring
+        self.min_confidence = 0.3  # Minimum confidence untuk learned synonyms
+        
         self._load_data()
-        self._register_pattern_handlers()  # Register all patterns
+        self._register_pattern_handlers()
+    
+    def _generate_session_id(self):
+        """Generate session ID untuk tracking tanpa login"""
+        import uuid
+        return str(uuid.uuid4())[:8]
     
     def _load_data(self):
         """Load semua data yang diperlukan untuk pencarian"""
         try:
             self.attribute_types = {at.name: at for at in AttributeType.query.all()}
             self._load_default_synonyms()
+            self._load_learned_synonyms()  # Load learned synonyms dari database
             self._load_semantic_mappings()
             self._load_search_history()
+            self._load_popular_patterns()  # Load pola pencarian yang sering digunakan
         except Exception as e:
             print(f"Error loading data: {e}")
             self.attribute_types = {}
             self.default_synonyms = {}
+            self.learned_synonyms = {}
             self.semantic_mappings = {}
             self.search_history = []
+            self.popular_patterns = []
     
     def _load_default_synonyms(self):
         """Sinonim default untuk bahasa Indonesia property"""
@@ -54,6 +73,31 @@ class SmartSearchEngine:
             'sekitar': '≈', 'max': '<=', 'min': '>=',
             'termahal': 'top_price', 'termurah': 'bottom_price'
         }
+    
+    def _load_learned_synonyms(self):
+        """Load sinonim yang sudah dipelajari dari database"""
+        self.learned_synonyms = {}
+        try:
+            synonyms = LearnedSynonym.query.filter(
+                LearnedSynonym.confidence >= self.min_confidence
+            ).all()
+            
+            for syn in synonyms:
+                if syn.original_word not in self.learned_synonyms:
+                    self.learned_synonyms[syn.original_word] = []
+                
+                # Tambahkan dengan confidence sebagai weight
+                self.learned_synonyms[syn.original_word].append({
+                    'word': syn.synonym_word,
+                    'confidence': syn.confidence,
+                    'source': syn.source,
+                    'usage_count': syn.usage_count
+                })
+            
+            print(f"Loaded {len(self.learned_synonyms)} learned synonym groups")
+        except Exception as e:
+            print(f"Error loading learned synonyms: {e}")
+            self.learned_synonyms = {}
     
     def _load_semantic_mappings(self):
         """Load mapping kata sifat ke atribut spesifik"""
@@ -106,13 +150,38 @@ class SmartSearchEngine:
         try:
             recent_searches = SearchHistory.query.order_by(
                 SearchHistory.searched_at.desc()
-            ).limit(50).all()
-            self.search_history = [sh.query for sh in recent_searches if sh.query]
+            ).limit(100).all()
+            self.search_history = [{
+                'query': sh.query,
+                'results': sh.result_count,
+                'time': sh.searched_at
+            } for sh in recent_searches if sh.query]
         except:
             self.search_history = []
     
+    def _load_popular_patterns(self):
+        """Load pola pencarian yang populer dari database"""
+        self.popular_patterns = []
+        try:
+            patterns = SearchPattern.query.order_by(
+                SearchPattern.usage_count.desc()
+            ).limit(20).all()
+            
+            for pattern in patterns:
+                self.popular_patterns.append({
+                    'pattern_key': pattern.pattern_key,
+                    'usage_count': pattern.usage_count,
+                    'clicked_properties': pattern.get_clicked_properties(),
+                    'click_counts': pattern.get_click_counts()
+                })
+            
+            print(f"Loaded {len(self.popular_patterns)} popular patterns")
+        except Exception as e:
+            print(f"Error loading popular patterns: {e}")
+            self.popular_patterns = []
+    
     def _register_pattern_handlers(self):
-        """Daftarkan semua pattern handler - INI INTINYA!"""
+        """Daftarkan semua pattern handler"""
         # Pattern 1: "apartemen tidak berisik" dan variasi
         self._register_pattern(
             pattern=r'(apartemen|apt)\s+(tidak|tdk|anti)\s+(berisik|bising|ramai)',
@@ -177,8 +246,656 @@ class SmartSearchEngine:
             'handler': handler,
             'priority': priority
         })
-        # Sort by priority (higher priority first)
         self.pattern_handlers.sort(key=lambda x: x['priority'], reverse=True)
+    
+    # ============================================
+    # LEARNING METHODS - INTI SISTEM BELAJAR
+    # ============================================
+    
+    def record_click(self, query: str, property_id: int):
+        """Catat ketika user mengklik properti dari hasil search"""
+        try:
+            normalized_query = self.normalize_query(query)['normalized']
+            
+            # 1. Simpan ke ClickHistory
+            click = ClickHistory(
+                query=normalized_query[:500],
+                property_id=property_id,
+                session_id=self.session_id,
+                clicked_at=datetime.utcnow()
+            )
+            db.session.add(click)
+            
+            # 2. Update SearchPattern
+            pattern_key = self._extract_pattern_key(normalized_query)
+            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            
+            if not pattern:
+                pattern = SearchPattern(
+                    pattern_key=pattern_key,
+                    original_queries=json.dumps([query[:200]]),
+                    usage_count=0
+                )
+                db.session.add(pattern)
+            else:
+                # Update original queries list
+                queries = pattern.get_original_queries()
+                if query[:200] not in queries:
+                    queries.append(query[:200])
+                    pattern.original_queries = json.dumps(queries[:50])  # Keep last 50
+            
+            pattern.usage_count += 1
+            pattern.last_used = datetime.utcnow()
+            pattern.add_click(property_id)
+            
+            # 3. Update PropertyPopularity
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if not popularity:
+                popularity = PropertyPopularity(
+                    property_id=property_id,
+                    total_clicks=1,
+                    search_appearances=0,
+                    click_through_rate=0.0
+                )
+                db.session.add(popularity)
+            else:
+                popularity.total_clicks += 1
+                popularity.update_ctr()
+                popularity.last_interaction = datetime.utcnow()
+            
+            # 4. Learn synonyms dari pola klik
+            self._learn_from_click_pattern(query, normalized_query, property_id)
+            
+            db.session.commit()
+            print(f"Recorded click: query='{normalized_query}', property={property_id}")
+            
+            # Reload data untuk memperbarui cache
+            self._load_popular_patterns()
+            self._load_learned_synonyms()
+            
+            return True
+            
+        except Exception as e:
+            db.session.rollback()
+            print(f"Error recording click: {e}")
+            return False
+    
+    def record_search_appearance(self, property_id: int):
+        """Catat ketika properti muncul di hasil pencarian"""
+        try:
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if not popularity:
+                popularity = PropertyPopularity(
+                    property_id=property_id,
+                    total_clicks=0,
+                    search_appearances=1,
+                    click_through_rate=0.0
+                )
+                db.session.add(popularity)
+            else:
+                popularity.search_appearances += 1
+                popularity.update_ctr()
+            
+            db.session.commit()
+            return True
+        except:
+            db.session.rollback()
+            return False
+    
+    def _learn_from_click_pattern(self, original_query: str, normalized_query: str, property_id: int):
+        """Belajar dari pola klik untuk extract sinonim baru"""
+        try:
+            # Dapatkan properti yang diklik
+            property = Property.query.get(property_id)
+            if not property:
+                return
+            
+            # Dapatkan atribut properti
+            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
+            
+            # Tokenize query
+            query_tokens = set(normalized_query.split())
+            
+            # Untuk setiap atribut properti, coba cocokkan dengan kata dalam query
+            for attr_name, attr_value in property_attrs.items():
+                attr_display_name = self.attribute_types.get(attr_name, AttributeType()).display_name.lower()
+                
+                # Cari kata dalam query yang mungkin merujuk ke atribut ini
+                for token in query_tokens:
+                    if len(token) > 2:  # Abaikan kata pendek
+                        # Jika token mirip dengan display name atau value
+                        similarity_to_name = Levenshtein.jaro_winkler(token, attr_display_name)
+                        similarity_to_value = Levenshtein.jaro_winkler(token, attr_value.lower())
+                        
+                        if similarity_to_name > 0.8 or similarity_to_value > 0.8:
+                            # Token mungkin adalah sinonim untuk attribute value
+                            self._add_learned_synonym(
+                                original_word=attr_value.lower(),
+                                synonym_word=token,
+                                confidence=min(similarity_to_name, similarity_to_value),
+                                source='click_pattern'
+                            )
+            
+            # Juga coba belajar dari nama properti
+            property_name_lower = property.name.lower()
+            for token in query_tokens:
+                if len(token) > 3 and token in property_name_lower:
+                    # Token ada dalam nama properti, mungkin merujuk ke tipe/lokasi
+                    self._extract_potential_synonyms_from_property(property, token)
+                    
+        except Exception as e:
+            print(f"Error in learn_from_click_pattern: {e}")
+    
+    def _add_learned_synonym(self, original_word: str, synonym_word: str, confidence: float, source: str):
+        """Tambah sinonim yang dipelajari ke database"""
+        try:
+            # Jangan tambah jika sama atau confidence terlalu rendah
+            if original_word == synonym_word or confidence < self.min_confidence:
+                return
+            
+            # Cek apakah sinonim sudah ada
+            existing = LearnedSynonym.query.filter_by(
+                original_word=original_word,
+                synonym_word=synonym_word
+            ).first()
+            
+            if existing:
+                # Update confidence dan usage count
+                existing.confidence = max(existing.confidence, confidence)
+                existing.usage_count += 1
+            else:
+                # Buat baru
+                synonym = LearnedSynonym(
+                    original_word=original_word,
+                    synonym_word=synonym_word,
+                    confidence=confidence,
+                    source=source,
+                    usage_count=1
+                )
+                db.session.add(synonym)
+            
+            db.session.commit()
+            
+        except Exception as e:
+            db.session.rollback()
+            print(f"Error adding learned synonym: {e}")
+    
+    def _extract_potential_synonyms_from_property(self, property, token: str):
+        """Extract potensi sinonim dari properti"""
+        try:
+            # Cek jika token merujuk ke tipe properti
+            property_types = ['rumah', 'apartemen', 'townhouse', 'villa', 'ruko']
+            if token in property_types and token in property.name.lower():
+                # Token adalah tipe properti
+                for other_type in property_types:
+                    if other_type != token:
+                        self._add_learned_synonym(
+                            original_word=token,
+                            synonym_word=other_type,
+                            confidence=0.6,
+                            source='property_type'
+                        )
+            
+            # Cek jika token merujuk ke lokasi
+            locations = ['makassar', 'panakkukang', 'btp', 'mariso', 'rappocini', 'tamalate']
+            if token in locations and token in property.location.lower():
+                # Token adalah lokasi
+                pass  # Untuk sekarang, skip lokasi synonyms
+                
+        except Exception as e:
+            print(f"Error extracting synonyms from property: {e}")
+    
+    def _extract_pattern_key(self, normalized_query: str) -> str:
+        """Extract pattern key dari query (untuk grouping similar queries)"""
+        try:
+            # Hapus stopwords dan kata umum
+            stopwords = {'yang', 'di', 'dan', 'untuk', 'dengan', 'pada', 'ke', 'dari'}
+            tokens = [token for token in normalized_query.split() if token not in stopwords]
+            
+            # Sort tokens untuk konsistensi
+            tokens.sort()
+            
+            # Ambil 4 token pertama sebagai pattern key
+            key_tokens = tokens[:4]
+            
+            if not key_tokens:
+                return normalized_query[:100]
+            
+            return ' '.join(key_tokens)
+        except:
+            return normalized_query[:100]
+    
+    # ============================================
+    # ENHANCED SEARCH WITH LEARNING
+    # ============================================
+    
+    def search(self, query: str, limit: int = 50) -> Dict:
+        """Search dengan pembelajaran dari history"""
+        start_time = datetime.now()
+        
+        try:
+            if not query or not query.strip():
+                return self._get_learning_based_recommendations(query, start_time)
+            
+            parsed = self.parse_natural_language(query)
+            
+            # Tampilkan pattern name di debug
+            if 'pattern_name' in parsed:
+                print(f"Query '{query}' matched pattern: {parsed['pattern_name']}")
+            
+            all_properties = Property.query.all()
+            
+            if not all_properties:
+                return self._create_empty_search_result(query, parsed, start_time, "Tidak ada properti dalam database")
+            
+            # LEVEL 1: Exact matches
+            exact_matches = []
+            for prop in all_properties:
+                if self._is_exact_match(prop, parsed['filters']):
+                    exact_matches.append(prop)
+            
+            # LEVEL 2: Partial matches
+            partial_matches = []
+            if not exact_matches or parsed.get('pattern_name') == 'apartment_not_noisy':
+                for prop in all_properties:
+                    if prop not in exact_matches:
+                        if self._is_partial_match(prop, parsed['filters'], query, parsed.get('pattern_name')):
+                            partial_matches.append(prop)
+            
+            # LEVEL 3: Learning-based matches (jika hasil sedikit)
+            learning_matches = []
+            total_matches = len(exact_matches) + len(partial_matches)
+            
+            if total_matches < 3:
+                learning_matches = self._get_learning_based_matches(query, parsed, all_properties)
+            
+            # Gabungkan semua hasil
+            all_matches = exact_matches + partial_matches + learning_matches
+            
+            if not all_matches:
+                all_matches = self._get_learning_based_recommendations(query, start_time)['results']
+                message = "Tidak ditemukan properti yang sesuai. Berikut rekomendasi berdasarkan pola pencarian:"
+            else:
+                if exact_matches:
+                    message = f"Ditemukan {len(exact_matches)} properti yang tepat sesuai kriteria"
+                    if partial_matches:
+                        message += f" dan {len(partial_matches)} properti dengan kriteria sebagian"
+                    if learning_matches and total_matches < 3:
+                        message += f" serta {len(learning_matches)} rekomendasi berdasarkan pola pencarian"
+                else:
+                    message = f"Ditemukan {len(partial_matches)} properti dengan kriteria sebagian"
+                    if learning_matches and total_matches < 3:
+                        message += f" dan {len(learning_matches)} rekomendasi berdasarkan pola pencarian"
+            
+            # Apply sorting jika ada
+            if parsed['filters'].get('sort_by') == 'price':
+                reverse = parsed['filters'].get('sort_order') == 'desc'
+                all_matches.sort(key=lambda x: x.price or 0, reverse=reverse)
+            
+            # Calculate scores DENGAN LEARNING FACTORS
+            scored_results = []
+            for prop in all_matches[:limit]:
+                score, match_type = self._calculate_learning_enhanced_score(prop, parsed, query)
+                
+                # Catat appearance untuk CTR calculation
+                self.record_search_appearance(prop.id)
+                
+                scored_results.append({
+                    'property': prop,
+                    'score': score,
+                    'match_type': match_type,
+                    'match_reasons': self._get_learning_enhanced_reasons(prop, parsed, query)
+                })
+            
+            # Sort by score (kecuali sudah di-sort by price)
+            if parsed['filters'].get('sort_by') != 'price':
+                scored_results.sort(key=lambda x: x['score'], reverse=True)
+            
+            # Log search
+            self._log_search(query, len(scored_results))
+            
+            return {
+                'query': query,
+                'parsed_query': parsed,
+                'results': [r['property'] for r in scored_results],
+                'scored_results': scored_results,
+                'total_results': len(scored_results),
+                'search_time_ms': (datetime.now() - start_time).total_seconds() * 1000,
+                'success': True,
+                'message': message,
+                'has_learning_results': len(learning_matches) > 0
+            }
+            
+        except Exception as e:
+            print(f"Search error: {e}")
+            return self._create_error_result(query, e, start_time)
+    
+    def _calculate_learning_enhanced_score(self, property, parsed: Dict, query: str) -> Tuple[int, str]:
+        """Hitung score DENGAN faktor pembelajaran"""
+        base_score, match_type = self._calculate_match_score(property, parsed, query)
+        
+        # LEARNING ENHANCEMENTS:
+        learning_bonus = 0
+        
+        # 1. Click history bonus (properti yang sering diklik untuk query serupa)
+        click_bonus = self._get_click_history_bonus(property.id, query)
+        learning_bonus += click_bonus
+        
+        # 2. CTR bonus (properti dengan CTR tinggi)
+        ctr_bonus = self._get_ctr_bonus(property.id)
+        learning_bonus += ctr_bonus
+        
+        # 3. Pattern popularity bonus (properti yang sering muncul di pola pencarian serupa)
+        pattern_bonus = self._get_pattern_bonus(property.id, query)
+        learning_bonus += pattern_bonus
+        
+        # Apply learning bonus dengan weight
+        total_score = base_score + (learning_bonus * self.click_weight)
+        
+        return min(int(total_score), 100), match_type
+    
+    def _get_click_history_bonus(self, property_id: int, query: str) -> float:
+        """Bonus berdasarkan click history untuk query ini"""
+        try:
+            normalized_query = self.normalize_query(query)['normalized']
+            pattern_key = self._extract_pattern_key(normalized_query)
+            
+            # Cari pattern di database
+            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            if not pattern:
+                return 0.0
+            
+            click_counts = pattern.get_click_counts()
+            clicks_for_property = click_counts.get(str(property_id), 0)
+            
+            # Bonus: 2 poin per click, maksimal 20 poin
+            return min(clicks_for_property * 2, 20)
+            
+        except:
+            return 0.0
+    
+    def _get_ctr_bonus(self, property_id: int) -> float:
+        """Bonus berdasarkan Click-Through Rate"""
+        try:
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if not popularity or popularity.search_appearances < 5:
+                return 0.0
+            
+            ctr = popularity.click_through_rate
+            
+            # Bonus berdasarkan CTR:
+            # CTR > 30%: 15 poin
+            # CTR > 20%: 10 poin  
+            # CTR > 10%: 5 poin
+            # Lainnya: 0 poin
+            if ctr > 0.3:
+                return 15.0
+            elif ctr > 0.2:
+                return 10.0
+            elif ctr > 0.1:
+                return 5.0
+            else:
+                return 0.0
+                
+        except:
+            return 0.0
+    
+    def _get_pattern_bonus(self, property_id: int, query: str) -> float:
+        """Bonus berdasarkan pola pencarian populer"""
+        try:
+            normalized_query = self.normalize_query(query)['normalized']
+            total_bonus = 0.0
+            
+            for pattern_data in self.popular_patterns[:5]:  # Ambil 5 pattern terpopuler
+                pattern_key = pattern_data['pattern_key']
+                
+                # Hitung similarity antara query dan pattern key
+                similarity = Levenshtein.jaro_winkler(
+                    normalized_query[:50],
+                    pattern_key[:50]
+                )
+                
+                if similarity > 0.7:  # Jika cukup similar
+                    clicked_properties = pattern_data.get('clicked_properties', [])
+                    click_counts = pattern_data.get('click_counts', {})
+                    
+                    if property_id in clicked_properties:
+                        clicks = click_counts.get(str(property_id), 0)
+                        # Bonus berdasarkan clicks di pattern serupa
+                        pattern_bonus = min(clicks * 1.5, 15)
+                        total_bonus += pattern_bonus * (similarity * 0.8)
+            
+            return min(total_bonus, 25)
+            
+        except:
+            return 0.0
+    
+    def _get_learning_based_matches(self, query: str, parsed: Dict, all_properties: List) -> List:
+        """Dapatkan rekomendasi berdasarkan pola pembelajaran"""
+        try:
+            normalized_query = self.normalize_query(query)['normalized']
+            pattern_key = self._extract_pattern_key(normalized_query)
+            
+            # Cari pattern yang similar
+            similar_patterns = []
+            for pattern_data in self.popular_patterns:
+                similarity = Levenshtein.jaro_winkler(pattern_key, pattern_data['pattern_key'])
+                if similarity > 0.6:  # Threshold similarity
+                    similar_patterns.append({
+                        'pattern': pattern_data,
+                        'similarity': similarity
+                    })
+            
+            # Sort by similarity
+            similar_patterns.sort(key=lambda x: x['similarity'], reverse=True)
+            
+            # Kumpulkan properti dari pattern yang similar
+            recommended_properties = []
+            seen_property_ids = set()
+            
+            for similar in similar_patterns[:3]:  # Ambil 3 pattern teratas
+                pattern_data = similar['pattern']
+                clicked_props = pattern_data.get('clicked_properties', [])
+                click_counts = pattern_data.get('click_counts', {})
+                
+                # Sort clicked properties by click count
+                sorted_props = sorted(
+                    clicked_props,
+                    key=lambda pid: click_counts.get(str(pid), 0),
+                    reverse=True
+                )
+                
+                for prop_id in sorted_props[:5]:  # Ambil 5 properti teratas dari pattern ini
+                    if prop_id not in seen_property_ids:
+                        # Cek apakah properti ini masih ada
+                        prop = next((p for p in all_properties if p.id == prop_id), None)
+                        if prop:
+                            recommended_properties.append(prop)
+                            seen_property_ids.add(prop_id)
+            
+            return recommended_properties[:5]  # Batasi 5 rekomendasi
+            
+        except Exception as e:
+            print(f"Error in learning based matches: {e}")
+            return []
+    
+    def _get_learning_based_recommendations(self, query: str, start_time) -> Dict:
+        """Beri rekomendasi berdasarkan pembelajaran"""
+        all_properties = Property.query.all()
+        
+        if not all_properties:
+            return self._create_empty_search_result(query, {}, start_time, "Tidak ada properti dalam database")
+        
+        # Dapatkan properti populer berdasarkan CTR
+        popular_properties = []
+        try:
+            # Query properti dengan CTR tertinggi (minimal 5 appearances)
+            popular_stats = PropertyPopularity.query.filter(
+                PropertyPopularity.search_appearances >= 5
+            ).order_by(
+                PropertyPopularity.click_through_rate.desc()
+            ).limit(10).all()
+            
+            for stats in popular_stats:
+                prop = Property.query.get(stats.property_id)
+                if prop:
+                    popular_properties.append(prop)
+        except:
+            # Fallback ke random jika error
+            popular_properties = self._get_random_sample(all_properties, 5)
+        
+        # Jika masih kurang, tambah random
+        if len(popular_properties) < 3:
+            random_props = self._get_random_sample(all_properties, 5)
+            for prop in random_props:
+                if prop not in popular_properties:
+                    popular_properties.append(prop)
+        
+        scored_results = []
+        for prop in popular_properties[:5]:
+            score = self._get_popularity_score(prop.id)
+            scored_results.append({
+                'property': prop,
+                'score': score,
+                'match_type': 'recommended',
+                'match_reasons': ['Rekomendasi berdasarkan popularitas']
+            })
+        
+        return {
+            'query': query,
+            'parsed_query': self._create_empty_parsed_result(query),
+            'results': popular_properties[:5],
+            'scored_results': scored_results,
+            'total_results': len(popular_properties[:5]),
+            'search_time_ms': (datetime.now() - start_time).total_seconds() * 1000,
+            'success': True,
+            'message': 'Rekomendasi berdasarkan pola pencarian dan popularitas'
+        }
+    
+    def _get_popularity_score(self, property_id: int) -> int:
+        """Hitung score berdasarkan popularitas"""
+        try:
+            popularity = PropertyPopularity.query.filter_by(property_id=property_id).first()
+            if not popularity:
+                return 0
+            
+            # Score berdasarkan kombinasi clicks dan CTR
+            click_score = min(popularity.total_clicks * 2, 40)
+            ctr_score = 0
+            
+            if popularity.click_through_rate > 0.3:
+                ctr_score = 30
+            elif popularity.click_through_rate > 0.2:
+                ctr_score = 20
+            elif popularity.click_through_rate > 0.1:
+                ctr_score = 10
+            
+            return click_score + ctr_score
+            
+        except:
+            return 0
+    
+    def _get_learning_enhanced_reasons(self, property, parsed: Dict, query: str) -> List[str]:
+        """Dapatkan alasan match DENGAN faktor pembelajaran"""
+        reasons = self._get_match_reasons(property, parsed, query)
+        
+        try:
+            # Tambahkan alasan berdasarkan learning
+            popularity = PropertyPopularity.query.filter_by(property_id=property.id).first()
+            if popularity:
+                if popularity.total_clicks > 5:
+                    reasons.append(f"Populer ({popularity.total_clicks} klik)")
+                
+                if popularity.click_through_rate > 0.2 and popularity.search_appearances >= 5:
+                    reasons.append("Tingkat konversi tinggi")
+            
+            # Cek jika properti ini sering diklik untuk query serupa
+            normalized_query = self.normalize_query(query)['normalized']
+            pattern_key = self._extract_pattern_key(normalized_query)
+            pattern = SearchPattern.query.filter_by(pattern_key=pattern_key).first()
+            
+            if pattern:
+                click_counts = pattern.get_click_counts()
+                clicks = click_counts.get(str(property.id), 0)
+                if clicks > 0:
+                    reasons.append(f"Sering dipilih ({clicks} kali)")
+            
+        except:
+            pass
+        
+        # Batasi jumlah reasons
+        return reasons[:3]
+    
+    # ============================================
+    # HELPER METHODS (SAMA DENGAN SEBELUMNYA TAPI DIPERBARUI)
+    # ============================================
+    
+    def _calculate_match_score(self, property, parsed: Dict, query: str) -> Tuple[int, str]:
+        """Hitung base score match (tanpa learning)"""
+        try:
+            query_lower = query.lower()
+            filters = parsed['filters']
+            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
+            
+            score = 0
+            
+            # Exact attributes match
+            exact_attrs = 0
+            for attr_name, expected_value in filters.get('attributes', {}).items():
+                if attr_name in property_attrs and property_attrs[attr_name] == expected_value:
+                    exact_attrs += 1
+                    score += 30
+            
+            # Property type match
+            if filters.get('property_type'):
+                prop_type = filters['property_type'].lower()
+                if prop_type in property.name.lower():
+                    score += 20
+            
+            # Location match
+            if filters.get('location'):
+                loc = filters['location'].lower()
+                if loc in property.location.lower():
+                    score += 15
+            
+            # Text match
+            search_text = f"{property.name} {property.location} {property.description}".lower()
+            if filters.get('text_search'):
+                for word in filters['text_search'].split():
+                    if len(word) > 3 and word in search_text:
+                        score += 5
+            
+            # Special pattern bonus
+            pattern_name = parsed.get('pattern_name')
+            if pattern_name == 'apartment_not_noisy':
+                if 'apartemen' in property.name.lower():
+                    score += 25
+                    if 'suara' in property_attrs and property_attrs['suara'] == 'tenang':
+                        score += 50
+            
+            # Determine match type
+            total_filters = len(filters.get('attributes', {}))
+            if filters.get('property_type'):
+                total_filters += 1
+            if filters.get('location'):
+                total_filters += 1
+            
+            if total_filters > 0:
+                match_ratio = exact_attrs / total_filters if total_filters > 0 else 0
+                if match_ratio >= 0.8:
+                    match_type = 'exact'
+                elif match_ratio >= 0.3:
+                    match_type = 'partial'
+                else:
+                    match_type = 'recommended'
+            else:
+                match_type = 'recommended'
+            
+            return min(score, 100), match_type
+            
+        except:
+            return 0, 'recommended'
+    
     
     def normalize_query(self, query: str) -> Dict:
         """Normalisasi query"""
@@ -695,91 +1412,6 @@ class SmartSearchEngine:
         
         return result
     
-    # ============================================
-    # SEARCH METHOD (SAME LOGIC, BUT WITH PATTERN AWARENESS)
-    # ============================================
-    
-    def search(self, query: str, limit: int = 50) -> Dict:
-        """Search dengan pattern-aware matching"""
-        start_time = datetime.now()
-        
-        try:
-            if not query or not query.strip():
-                return self._get_random_recommendations(query, start_time)
-            
-            parsed = self.parse_natural_language(query)
-            
-            # TAMPILKAN PATTERN NAME DI DEBUG (opsional)
-            if 'pattern_name' in parsed:
-                print(f"Query '{query}' matched pattern: {parsed['pattern_name']}")
-            
-            all_properties = Property.query.all()
-            
-            if not all_properties:
-                return self._create_empty_search_result(query, parsed, start_time, "Tidak ada properti dalam database")
-            
-            # Exact matches
-            exact_matches = []
-            for prop in all_properties:
-                if self._is_exact_match(prop, parsed['filters']):
-                    exact_matches.append(prop)
-            
-            # Partial matches
-            partial_matches = []
-            if not exact_matches or parsed.get('pattern_name') == 'apartment_not_noisy':
-                for prop in all_properties:
-                    if prop not in exact_matches:
-                        if self._is_partial_match(prop, parsed['filters'], query, parsed.get('pattern_name')):
-                            partial_matches.append(prop)
-            
-            all_matches = exact_matches + partial_matches
-            
-            if not all_matches:
-                all_matches = self._get_random_sample(all_properties, 5)
-                message = "Tidak ditemukan properti yang sesuai. Berikut rekomendasi acak:"
-            else:
-                if exact_matches:
-                    message = f"Ditemukan {len(exact_matches)} properti yang tepat sesuai kriteria"
-                    if partial_matches:
-                        message += f" dan {len(partial_matches)} properti dengan kriteria sebagian"
-                else:
-                    message = f"Ditemukan {len(partial_matches)} properti dengan kriteria sebagian"
-            
-            # Apply sorting
-            if parsed['filters'].get('sort_by') == 'price':
-                reverse = parsed['filters'].get('sort_order') == 'desc'
-                all_matches.sort(key=lambda x: x.price or 0, reverse=reverse)
-            
-            # Calculate scores
-            scored_results = []
-            for prop in all_matches[:limit]:
-                score, match_type = self._calculate_match_score(prop, parsed, query)
-                scored_results.append({
-                    'property': prop,
-                    'score': score,
-                    'match_type': match_type,
-                    'match_reasons': self._get_match_reasons(prop, parsed, query)
-                })
-            
-            if parsed['filters'].get('sort_by') != 'price':
-                scored_results.sort(key=lambda x: x['score'], reverse=True)
-            
-            self._log_search(query, len(scored_results))
-            
-            return {
-                'query': query,
-                'parsed_query': parsed,
-                'results': [r['property'] for r in scored_results],
-                'scored_results': scored_results,
-                'total_results': len(scored_results),
-                'search_time_ms': (datetime.now() - start_time).total_seconds() * 1000,
-                'success': True,
-                'message': message
-            }
-            
-        except Exception as e:
-            print(f"Search error: {e}")
-            return self._create_error_result(query, e, start_time)
     
     def _is_exact_match(self, property, filters: Dict) -> bool:
         """Cek apakah properti exact match dengan semua kriteria"""
@@ -864,72 +1496,6 @@ class SmartSearchEngine:
             
         except:
             return False
-    
-    def _calculate_match_score(self, property, parsed: Dict, query: str) -> Tuple[int, str]:
-        """Hitung score match"""
-        try:
-            query_lower = query.lower()
-            filters = parsed['filters']
-            property_attrs = {a.attribute_type.name: a.value for a in property.attributes}
-            
-            score = 0
-            
-            # Exact attributes match
-            exact_attrs = 0
-            for attr_name, expected_value in filters.get('attributes', {}).items():
-                if attr_name in property_attrs and property_attrs[attr_name] == expected_value:
-                    exact_attrs += 1
-                    score += 30
-            
-            # Property type match
-            if filters.get('property_type'):
-                prop_type = filters['property_type'].lower()
-                if prop_type in property.name.lower():
-                    score += 20
-            
-            # Location match
-            if filters.get('location'):
-                loc = filters['location'].lower()
-                if loc in property.location.lower():
-                    score += 15
-            
-            # Text match
-            search_text = f"{property.name} {property.location} {property.description}".lower()
-            if filters.get('text_search'):
-                for word in filters['text_search'].split():
-                    if len(word) > 3 and word in search_text:
-                        score += 5
-            
-            # Special pattern bonus
-            pattern_name = parsed.get('pattern_name')
-            if pattern_name == 'apartment_not_noisy':
-                if 'apartemen' in property.name.lower():
-                    score += 25
-                    if 'suara' in property_attrs and property_attrs['suara'] == 'tenang':
-                        score += 50
-            
-            # Determine match type
-            total_filters = len(filters.get('attributes', {}))
-            if filters.get('property_type'):
-                total_filters += 1
-            if filters.get('location'):
-                total_filters += 1
-            
-            if total_filters > 0:
-                match_ratio = exact_attrs / total_filters if total_filters > 0 else 0
-                if match_ratio >= 0.8:
-                    match_type = 'exact'
-                elif match_ratio >= 0.3:
-                    match_type = 'partial'
-                else:
-                    match_type = 'recommended'
-            else:
-                match_type = 'recommended'
-            
-            return min(score, 100), match_type
-            
-        except:
-            return 0, 'recommended'
     
     def _get_match_reasons(self, property, parsed: Dict, query: str) -> List[str]:
         """Dapatkan alasan match"""

@@ -134,8 +134,9 @@ Property AI Makassar{% endblock %} {% block content %}
     <div class="list-group">
       {% for result in results %}
       <a
-        href="{{ url_for('main.property_detail', id=result.id) }}"
+        href="{{ url_for('main.property_detail', id=result.id, from_search='true', search_query=query) }}"
         class="list-group-item list-group-item-action"
+        onclick="trackSearchClick('{{ query }}', {{ result.id }})"
       >
         <div class="row">
           <div class="col-md-3">
@@ -322,6 +323,48 @@ Property AI Makassar{% endblock %} {% block content %}
     {% endif %}
   </div>
 </div>
+
+<!-- Di bagian bawah, tambahkan script: -->
+<script>
+  // Track ketika user mengklik properti dari hasil search
+  function trackSearchClick(query, propertyId) {
+      // Kirum request ke API (async, tidak blocking)
+      fetch('/api/search/click', {
+          method: 'POST',
+          headers: {
+              'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+              query: query,
+              property_id: propertyId
+          })
+      }).then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                console.log('Click tracked successfully');
+            }
+        })
+        .catch(error => console.error('Error tracking click:', error));
+
+      // Biarkan link tetap bekerja
+      return true;
+  }
+
+  // Juga track ketika halaman properti dibuka langsung dari search
+  document.addEventListener('DOMContentLoaded', function() {
+      // Cek jika ada parameter referrer dari search
+      const urlParams = new URLSearchParams(window.location.search);
+      const fromSearch = urlParams.get('from_search');
+      const searchQuery = urlParams.get('search_query');
+
+      if (fromSearch === 'true' && searchQuery) {
+          const propertyId = {{ property.id if property else 0 }};
+          if (propertyId) {
+              trackSearchClick(searchQuery, propertyId);
+          }
+      }
+  });
+</script>
 
 <script>
   // Autocomplete functionality
