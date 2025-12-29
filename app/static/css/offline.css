@@ -1,0 +1,43 @@
+body {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.offline-container {
+  background: white;
+  border-radius: 15px;
+  padding: 40px;
+  max-width: 500px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.offline-icon {
+  font-size: 80px;
+  color: #dc3545;
+  margin-bottom: 20px;
+}
+
+.btn-retry {
+  margin-top: 20px;
+  padding: 10px 30px;
+}
+
+.cached-data {
+  margin-top: 30px;
+  text-align: left;
+}
+
+.cached-item {
+  padding: 10px;
+  border: 1px solid #dee2e6;
+  border-radius: 5px;
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}

@@ -1,12 +1,11 @@
-{% extends "base.html" %}
-
-{% block title %}Learning System Monitor - Property AI Makassar{% endblock %}
-
-{% block content %}
+{% extends "base.html" %} {% block title %}Learning System Monitor - Property AI
+Makassar{% endblock %} {% block content %}
 <div class="container mt-4">
   <h2><i class="bi bi-brain"></i> AI Learning System Monitor</h2>
-  <p class="text-muted">Sistem pembelajaran otomatis dari pola pencarian pengguna</p>
-  
+  <p class="text-muted">
+    Sistem pembelajaran otomatis dari pola pencarian pengguna
+  </p>
+
   <div class="row">
     <!-- Status Panel -->
     <div class="col-md-4">
@@ -17,7 +16,9 @@
         <div class="card-body">
           <div class="mb-3">
             <strong>Learning Enabled:</strong>
-            <span class="badge bg-{{ 'success' if stats.learning_enabled else 'danger' }}">
+            <span
+              class="badge bg-{{ 'success' if stats.learning_enabled else 'danger' }}"
+            >
               {{ 'ON' if stats.learning_enabled else 'OFF' }}
             </span>
           </div>
@@ -36,12 +37,14 @@
         </div>
       </div>
     </div>
-    
+
     <!-- Cache Stats -->
     <div class="col-md-4">
       <div class="card">
         <div class="card-header bg-info text-white">
-          <h5 class="mb-0"><i class="bi bi-speedometer2"></i> Cache Performance</h5>
+          <h5 class="mb-0">
+            <i class="bi bi-speedometer2"></i> Cache Performance
+          </h5>
         </div>
         <div class="card-body">
           <div class="mb-3">
@@ -64,7 +67,7 @@
         </div>
       </div>
     </div>
-    
+
     <!-- Top Properties -->
     <div class="col-md-4">
       <div class="card">
@@ -73,30 +76,38 @@
         </div>
         <div class="card-body">
           {% if stats.top_properties %}
-            <ul class="list-group list-group-flush">
-              {% for prop in stats.top_properties %}
-              <li class="list-group-item d-flex justify-content-between align-items-center">
-                <a href="{{ url_for('main.property_detail', id=prop.property_id) }}">
-                  Property #{{ prop.property_id }}
-                </a>
-                <span class="badge bg-primary rounded-pill">{{ prop.click_count }} clicks</span>
-              </li>
-              {% endfor %}
-            </ul>
+          <ul class="list-group list-group-flush">
+            {% for prop in stats.top_properties %}
+            <li
+              class="list-group-item d-flex justify-content-between align-items-center"
+            >
+              <a
+                href="{{ url_for('main.property_detail', id=prop.property_id) }}"
+              >
+                Property #{{ prop.property_id }}
+              </a>
+              <span class="badge bg-primary rounded-pill"
+                >{{ prop.click_count }} clicks</span
+              >
+            </li>
+            {% endfor %}
+          </ul>
           {% else %}
-            <p class="text-muted">No click data yet</p>
+          <p class="text-muted">No click data yet</p>
           {% endif %}
         </div>
       </div>
     </div>
   </div>
-  
+
   <!-- Top Patterns -->
   <div class="row mt-4">
     <div class="col-12">
       <div class="card">
         <div class="card-header">
-          <h5 class="mb-0"><i class="bi bi-lightbulb"></i> Top Learned Patterns</h5>
+          <h5 class="mb-0">
+            <i class="bi bi-lightbulb"></i> Top Learned Patterns
+          </h5>
         </div>
         <div class="card-body">
           {% if stats.top_patterns %}
@@ -113,12 +124,16 @@
               <tbody>
                 {% for pattern in stats.top_patterns %}
                 <tr>
-                  <td><span class="badge bg-secondary">{{ pattern.type }}</span></td>
+                  <td>
+                    <span class="badge bg-secondary">{{ pattern.type }}</span>
+                  </td>
                   <td><code>{{ pattern.key }}</code></td>
                   <td>
                     <div class="progress">
-                      <div class="progress-bar bg-success" 
-                           style="width: {{ pattern.confidence * 100 }}%">
+                      <div
+                        class="progress-bar bg-success"
+                        style="width: {{ pattern.confidence * 100 }}%"
+                      >
                         {{ "%.1f"|format(pattern.confidence * 100) }}%
                       </div>
                     </div>
@@ -136,7 +151,7 @@
       </div>
     </div>
   </div>
-  
+
   <!-- Actions -->
   <div class="row mt-4">
     <div class="col-12">
@@ -162,34 +177,5 @@
   </div>
 </div>
 
-<script>
-  function refreshStats() {
-    fetch('/api/learning/stats')
-      .then(response => response.json())
-      .then(data => {
-        location.reload();
-      });
-  }
-  
-  function runLearningCycle() {
-    // Ini akan trigger secara otomatis, tapi bisa manual
-    alert('Learning cycle runs automatically every 5 minutes');
-  }
-  
-  function resetLearning(keepPatterns = false) {
-    if (confirm('Are you sure you want to reset learning data?')) {
-      const url = `/api/learning/reset?keep_patterns=${keepPatterns}`;
-      fetch(url, { method: 'POST' })
-        .then(response => response.json())
-        .then(data => {
-          if (data.success) {
-            alert('Learning data reset successfully');
-            location.reload();
-          } else {
-            alert('Error: ' + data.error);
-          }
-        });
-    }
-  }
-</script>
+<script src="{{ url_for('static', filename='js/learning.js') }}"></script>
 {% endblock %}

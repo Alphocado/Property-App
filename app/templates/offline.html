@@ -1,0 +1,62 @@
+<!-- app/templates/offline.html -->
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline - Property AI Makassar</title>
+    <link
+      href="{{ url_for('static', filename='css/bootstrap.min.css') }}"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/bootstrap-icons.css') }}"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/offline.css') }}"
+    />
+  </head>
+  <body>
+    <div class="offline-container">
+      <div class="offline-icon">
+        <i class="bi bi-wifi-off"></i>
+      </div>
+
+      <h2>Tidak Ada Koneksi Internet</h2>
+      <p class="text-muted">
+        Anda sedang offline. Berikut adalah data yang tersedia di cache:
+      </p>
+
+      <div class="cached-data" id="cachedData">
+        <!-- Cached content will be loaded here -->
+        <div class="text-center">
+          <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <p class="mt-2">Memuat data offline...</p>
+        </div>
+      </div>
+
+      <div class="mt-4">
+        <button class="btn btn-primary btn-retry" id="retryButton">
+          <i class="bi bi-arrow-clockwise"></i> Coba Koneksi Ulang
+        </button>
+        <button class="btn btn-outline-secondary btn-retry" id="closeButton">
+          <i class="bi bi-x-circle"></i> Tutup
+        </button>
+      </div>
+
+      <div class="mt-4 text-muted small">
+        <p>
+          <i class="bi bi-info-circle"></i>
+          Anda masih dapat mengakses data yang sudah di-cache. Fitur baru akan
+          tersedia setelah koneksi kembali.
+        </p>
+      </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/offline.js') }}"></script>
+  </body>
+</html>

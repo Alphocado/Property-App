@@ -1608,3 +1608,7 @@ def health_check():
             'timestamp': datetime.utcnow().isoformat()
         }), 500
 
+@bp.route('/offline.html')
+def offline_page():
+    """Offline fallback page"""
+    return render_template('offline.html')

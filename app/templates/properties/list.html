@@ -18,7 +18,8 @@ Makassar{% endblock %} {% block content %}
   {% for property in properties %}
   <div class="col-md-6 col-lg-4">
     <div
-      class="card property-card"
+      class="card property-card swipeable"
+      data-id="{{ property.id }}"
       onclick="window.location='{{ url_for('main.property_detail', id=property.id) }}'"
     >
       {% set property_photos = get_photos_list(property.photos) %} {% if
@@ -77,6 +78,10 @@ Makassar{% endblock %} {% block content %}
           >Ditambahkan: {{ property.created_at.strftime('%d/%m/%Y') }}</small
         >
       </div>
+      <div class="swipe-hint d-none">
+        <i class="bi bi-arrow-left-right"></i>
+        <small>Swipe untuk aksi cepat</small>
+      </div>
     </div>
   </div>
   {% endfor %}
@@ -91,108 +96,5 @@ Makassar{% endblock %} {% block content %}
   </a>
 </div>
 {% endif %}
-<script>
-  // Mobile swipe gestures untuk property cards
-  document.addEventListener("DOMContentLoaded", function () {
-    const propertyCards = document.querySelectorAll(".property-card");
-    let startX, startY, endX, endY;
-
-    propertyCards.forEach((card) => {
-      card.addEventListener(
-        "touchstart",
-        function (e) {
-          startX = e.touches[0].clientX;
-          startY = e.touches[0].clientY;
-        },
-        false
-      );
-
-      card.addEventListener(
-        "touchend",
-        function (e) {
-          endX = e.changedTouches[0].clientX;
-          endY = e.changedTouches[0].clientY;
-
-          const diffX = startX - endX;
-          const diffY = startY - endY;
-
-          // Detect swipe left/right (for quick actions)
-          if (Math.abs(diffX) > 50 && Math.abs(diffY) < 30) {
-            if (diffX > 0) {
-              // Swipe left - show delete option
-              showQuickAction(this, "delete");
-            } else {
-              // Swipe right - show edit option
-              showQuickAction(this, "edit");
-            }
-            e.preventDefault();
-          }
-        },
-        false
-      );
-
-      // Prevent default card click during swipe
-      card.addEventListener("click", function (e) {
-        if (this.classList.contains("swiping")) {
-          e.preventDefault();
-          this.classList.remove("swiping");
-        }
-      });
-    });
-
-    function showQuickAction(card, action) {
-      card.classList.add("swiping");
-
-      // Simple visual feedback
-      if (action === "delete") {
-        card.style.transform = "translateX(-80px)";
-        setTimeout(() => {
-          card.style.transform = "";
-          card.classList.remove("swiping");
-        }, 1000);
-      } else if (action === "edit") {
-        card.style.transform = "translateX(80px)";
-        setTimeout(() => {
-          card.style.transform = "";
-          card.classList.remove("swiping");
-        }, 1000);
-      }
-    }
-  });
-</script>
-
-<style>
-  /* Tambahkan di CSS base.html */
-  .property-card {
-    transition: transform 0.3s ease;
-  }
-
-  .property-card.swiping {
-    transition: transform 0.2s ease;
-  }
-
-  /* Quick action overlay */
-  .quick-action {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 80px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    font-weight: bold;
-    z-index: 5;
-  }
-
-  .quick-action.delete {
-    right: -80px;
-    background: linear-gradient(90deg, transparent, #dc3545);
-  }
-
-  .quick-action.edit {
-    left: -80px;
-    background: linear-gradient(270deg, transparent, #ffc107);
-  }
-</style>
+<script src="{{ url_for('static', filename='js/list.js') }}"></script>
 {% endblock %}

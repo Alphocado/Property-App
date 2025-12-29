@@ -1,0 +1,786 @@
+body {
+  padding-bottom: 50px;
+  background-color: #f8f9fa;
+  font-size: 16px; /* Base font size for readability */
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1); /* Better tap feedback */
+}
+
+/* Minimum touch target size: 44x44px (Apple/Google guidelines) */
+.btn,
+.form-check-label,
+.nav-link,
+.property-card,
+.dropdown-item {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Extra large buttons for critical actions */
+.btn-lg {
+  min-height: 50px;
+  font-size: 18px;
+}
+
+.bi {
+  padding: 5px;
+}
+
+/* Better spacing for mobile */
+.container {
+  padding-left: 15px;
+  padding-right: 15px;
+}
+
+/* Form improvements for mobile */
+.form-control,
+.form-select {
+  min-height: 48px;
+  font-size: 16px; /* Prevents iOS zoom on focus */
+}
+
+.form-label {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+/* Card touch improvements */
+.property-card {
+  transition: transform 0.2s, box-shadow 0.2s;
+  margin-bottom: 20px;
+  cursor: pointer;
+  border: 2px solid transparent; /* Add border for better tap area */
+}
+
+.property-card:active {
+  transform: scale(0.98);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  border-color: #0d6efd;
+}
+
+.property-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Button states for better touch feedback */
+.btn {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+
+.btn:active {
+  transform: scale(0.95);
+}
+
+.btn:active::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.5);
+  opacity: 0;
+  border-radius: 100%;
+  transform: scale(1, 1) translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  animation: ripple 0.6s ease-out;
+}
+
+@keyframes ripple {
+  0% {
+    transform: scale(0, 0);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(20, 20);
+    opacity: 0;
+  }
+}
+
+/* Bottom nav for mobile - larger touch targets */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  border-top: 2px solid #dee2e6;
+  padding: 12px 0;
+  z-index: 1000;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.bottom-nav .btn {
+  margin: 0 8px;
+  flex: 1;
+  padding: 12px 0;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.bottom-nav .btn i {
+  font-size: 20px;
+}
+
+.bottom-nav .btn-primary {
+  font-size: 14px;
+}
+
+/* Navbar improvements for mobile */
+.navbar {
+  margin-bottom: 20px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.navbar-toggler {
+  padding: 10px;
+  min-width: 50px;
+  min-height: 50px;
+}
+
+/* Form container with better spacing */
+.form-container {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  margin-bottom: 20px;
+}
+
+/* Attribute badges with better touch */
+.attribute-badge {
+  font-size: 0.85rem;
+  margin-right: 6px;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.attribute-badge:active {
+  transform: scale(0.95);
+}
+
+/* Filter Styles - Enhanced for touch */
+.filter-category {
+  border-bottom: 1px solid #dee2e6;
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+}
+
+.filter-category:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.filter-category-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #495057;
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter-items {
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+
+.filter-items::-webkit-scrollbar {
+  width: 8px;
+}
+
+.filter-items::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.filter-items::-webkit-scrollbar-thumb {
+  background: #adb5bd;
+  border-radius: 4px;
+}
+
+.filter-items::-webkit-scrollbar-thumb:hover {
+  background: #6c757d;
+}
+
+/* Active filters badge */
+.active-filter-badge {
+  background: #e7f1ff;
+  border: 2px solid #cfe2ff;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+/* Range slider - easier to grab */
+.form-range {
+  height: 24px;
+}
+
+.form-range::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  background: #0d6efd;
+  border: 2px solid white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.form-range::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  background: #0d6efd;
+  border: 2px solid white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.range-value {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #6c757d;
+  background: #f8f9fa;
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+  display: inline-block;
+  min-width: 40px;
+  text-align: center;
+}
+
+/* Mobile responsive improvements */
+@media (max-width: 768px) {
+  .filter-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: white;
+    z-index: 1050;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+
+  .filter-items {
+    max-height: none;
+  }
+
+  /* Larger text on mobile */
+  h1 {
+    font-size: 1.75rem;
+  }
+  h2 {
+    font-size: 1.5rem;
+  }
+  h3 {
+    font-size: 1.25rem;
+  }
+
+  /* Better table scrolling */
+  .table-responsive {
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+  }
+
+  /* Form improvements */
+  .form-control,
+  .form-select {
+    padding: 14px;
+  }
+}
+
+/* Animation for filter changes */
+.filter-transition-enter {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.filter-transition-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 300ms, transform 300ms;
+}
+
+.filter-transition-exit {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.filter-transition-exit-active {
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 300ms, transform 300ms;
+}
+
+/* Wizard step indicators */
+.wizard-step {
+  display: none;
+}
+
+.wizard-step.active {
+  display: block;
+  animation: fadeIn 0.3s ease-in;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.step-indicator {
+  display: flex;
+  justify-content: space-between;
+  margin: 20px 0;
+  padding: 0 10px;
+}
+
+.step-indicator .step {
+  flex: 1;
+  text-align: center;
+  position: relative;
+}
+
+.step-indicator .step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  width: 100%;
+  height: 3px;
+  background: #dee2e6;
+  z-index: 1;
+}
+
+.step-indicator .step.active:not(:last-child)::after {
+  background: #0d6efd;
+}
+
+.step-indicator .step-number {
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
+  border-radius: 50%;
+  background: #dee2e6;
+  color: #6c757d;
+  display: inline-block;
+  position: relative;
+  z-index: 2;
+  font-weight: bold;
+  font-size: 18px;
+}
+
+.step-indicator .step.active .step-number {
+  background: #0d6efd;
+  color: white;
+  box-shadow: 0 0 0 5px rgba(13, 110, 253, 0.1);
+}
+
+.step-indicator .step-label {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  color: #6c757d;
+  font-weight: 500;
+}
+
+.step-indicator .step.active .step-label {
+  color: #0d6efd;
+  font-weight: 600;
+}
+
+/* Form switch larger for mobile */
+.form-check.form-switch .form-check-input {
+  width: 3em;
+  height: 1.5em;
+}
+
+/* Checkbox and radio larger */
+.form-check-input {
+  width: 1.2em;
+  height: 1.2em;
+  margin-top: 0.2em;
+}
+
+/* Offline indicator animation */
+.offline-indicator {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* Offline state styling */
+body.offline {
+  opacity: 0.95;
+}
+
+body.offline .btn-primary:not([disabled]) {
+  background-color: #6c757d;
+  border-color: #6c757d;
+}
+
+/* Connection status icon */
+.connection-status {
+  position: fixed;
+  bottom: 70px;
+  right: 20px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.connection-status.online {
+  background-color: #28a745;
+  color: white;
+}
+
+.connection-status.offline {
+  background-color: #dc3545;
+  color: white;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Toast notifications */
+.toast-container {
+  z-index: 1100;
+}
+
+/* Touch feedback overlay */
+.touch-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.05);
+  z-index: 999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.touch-overlay.active {
+  opacity: 1;
+}
+
+/* Swipe gestures hint */
+.swipe-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1001;
+  animation: fadeIn 0.3s;
+}
+
+.swipe-hint i {
+  font-size: 48px;
+  margin-bottom: 20px;
+  animation: swipeAnimation 2s infinite;
+}
+
+@keyframes swipeAnimation {
+  0% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(20px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* High contrast mode for accessibility */
+.high-contrast {
+  background: #000 !important;
+  color: #fff !important;
+}
+
+.high-contrast .btn {
+  border: 2px solid #fff !important;
+}
+
+/* Focus states for keyboard navigation */
+:focus {
+  outline: 3px solid #0d6efd !important;
+  outline-offset: 2px;
+}
+
+/* Loading states */
+.loading {
+  position: relative;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2px solid #f3f3f3;
+  border-top: 2px solid #3498db;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Action buttons container */
+.action-buttons {
+  margin-top: 15px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.action-buttons .btn {
+  flex: 1;
+  min-width: 80px;
+}
+
+/* Better table styling */
+.table th {
+  font-weight: 600;
+  padding: 12px;
+}
+
+.table td {
+  padding: 12px;
+  vertical-align: middle;
+}
+
+/* Image gallery improvements */
+.property-gallery {
+  display: flex;
+  overflow-x: auto;
+  gap: 10px;
+  padding: 10px 0;
+  scroll-snap-type: x mandatory;
+}
+
+.property-gallery img {
+  height: 200px;
+  width: auto;
+  border-radius: 8px;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+
+/* Search input improvements */
+.search-input {
+  position: relative;
+}
+
+.search-input .form-control {
+  padding-right: 50px;
+}
+
+.search-input .search-btn {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 40px;
+  min-width: 40px;
+}
+
+/* Better dropdowns for mobile */
+.dropdown-menu {
+  min-width: 200px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.dropdown-item {
+  padding: 12px 20px;
+}
+
+/* Badge improvements */
+.badge {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* Card header improvements */
+.card-header {
+  padding: 15px 20px;
+  font-weight: 600;
+}
+
+/* Alert improvements */
+.alert {
+  padding: 15px;
+  border-width: 2px;
+}
+
+/* Modal improvements for mobile */
+.modal-dialog {
+  margin: 10px;
+}
+
+.modal-content {
+  border-radius: 12px;
+  border: 2px solid #dee2e6;
+}
+
+/* List group improvements */
+.list-group-item {
+  padding: 15px 20px;
+  border-left: none;
+  border-right: none;
+}
+
+.list-group-item:first-child {
+  border-top: none;
+}
+
+.list-group-item:last-child {
+  border-bottom: none;
+}
+
+/* Input group improvements */
+.input-group-text {
+  min-width: 50px;
+  justify-content: center;
+  font-weight: 500;
+}
+
+/* Price formatting */
+.price-large {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #198754;
+}
+
+/* Property status indicators */
+.status-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  font-size: 0.75rem;
+  padding: 4px 8px;
+}
+
+/* Shadow utilities */
+.shadow-sm {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
+}
+.shadow-md {
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1) !important;
+}
+.shadow-lg {
+  box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Border radius utilities */
+.rounded-sm {
+  border-radius: 4px !important;
+}
+.rounded-md {
+  border-radius: 8px !important;
+}
+.rounded-lg {
+  border-radius: 12px !important;
+}
+
+/* Spacing utilities for touch */
+.p-touch {
+  padding: 15px !important;
+}
+.m-touch {
+  margin: 15px !important;
+}
+
+/* Text size for readability */
+.text-readable {
+  font-size: 16px !important;
+  line-height: 1.6 !important;
+}
+
+/* Contrast improvements for senior users */
+.high-contrast-text {
+  color: #000 !important;
+  background-color: #fff !important;
+}
+
+.high-contrast-btn {
+  background-color: #000 !important;
+  color: #fff !important;
+  border: 2px solid #fff !important;
+}
+
+/* Disabled state improvements */
+:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Selection color */
+::selection {
+  background-color: rgba(13, 110, 253, 0.2);
+  color: inherit;
+}
