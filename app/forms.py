@@ -22,36 +22,6 @@ class AttributeTypeForm(FlaskForm):
                default='select')
   options = StringField('Options (pisahkan dengan koma untuk tipe select)')
 
-# Dynamic form helper
-# app/forms.py - versi sederhana
-def create_dynamic_property_form(attribute_types):
-    """Membuat form dinamis berdasarkan attribute types yang ada"""
-    class DynamicPropertyForm(PropertyForm):
-        pass
-    
-    for attr_type in attribute_types:
-        field_name = f"attr_{attr_type.name}"
-        
-        if attr_type.input_type == 'select':
-            options = json.loads(attr_type.options) if attr_type.options else []
-            choices = [(opt, opt) for opt in options]
-            setattr(DynamicPropertyForm, field_name, 
-                   SelectField(attr_type.display_name, choices=choices, validators=[Optional()]))
-        
-        elif attr_type.input_type == 'checkbox':
-            setattr(DynamicPropertyForm, field_name, 
-                   BooleanField(attr_type.display_name, validators=[Optional()]))
-        
-        elif attr_type.input_type == 'range':
-            setattr(DynamicPropertyForm, field_name, 
-                   IntegerField(attr_type.display_name, validators=[Optional()]))
-        
-        else:  # text
-            setattr(DynamicPropertyForm, field_name, 
-                   StringField(attr_type.display_name, validators=[Optional()]))
-    
-    return DynamicPropertyForm
-
 # app/forms.py - tambah class baru
 class EditAttributeTypeForm(FlaskForm):
   display_name = StringField('Nama Tampilan', validators=[DataRequired()])

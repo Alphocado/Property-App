@@ -1,158 +1,411 @@
-<!-- app/templates/properties/add.html -->
+<!-- app/templates/properties/add.html - VERSI WIZARD -->
 {% extends "base.html" %} {% block title %}Tambah Property - Property AI
 Makassar{% endblock %} {% block content %}
 <div class="row justify-content-center">
-  <div class="col-md-8">
+  <div class="col-md-10">
     <div class="form-container">
       <h3><i class="bi bi-plus-circle"></i> Tambah Property Baru</h3>
-      <p class="text-muted">Isi detail property di bawah ini</p>
+      <p class="text-muted">Isi detail property dalam 3 langkah mudah</p>
 
-      <form method="POST" enctype="multipart/form-data">
+      <!-- Step Indicator -->
+      <div class="step-indicator">
+        <div class="step active" data-step="1">
+          <span class="step-number">1</span>
+          <span class="step-label">Info Dasar</span>
+        </div>
+        <div class="step" data-step="2">
+          <span class="step-number">2</span>
+          <span class="step-label">Atribut</span>
+        </div>
+        <div class="step" data-step="3">
+          <span class="step-number">3</span>
+          <span class="step-label">Review</span>
+        </div>
+      </div>
+
+      <form method="POST" id="propertyForm" enctype="multipart/form-data">
         {{ form.hidden_tag() }}
 
-        <div class="row">
-          <div class="col-md-6">
-            <div class="mb-3">
-              {{ form.name.label(class="form-label") }} {{
-              form.name(class="form-control", placeholder="Contoh: Rumah Mewah
-              di Panakkukang") }} {% if form.name.errors %}
-              <div class="text-danger">{{ form.name.errors[0] }}</div>
-              {% endif %}
+        <!-- Step 1: Basic Information -->
+        <div class="wizard-step active" id="step1">
+          <div class="card">
+            <div class="card-header bg-primary text-white">
+              <h5 class="mb-0">
+                <i class="bi bi-info-circle"></i> Informasi Dasar Property
+              </h5>
             </div>
-          </div>
+            <div class="card-body">
+              <div class="row">
+                <div class="col-md-6">
+                  <div class="mb-3">
+                    {{ form.name.label(class="form-label") }} {{
+                    form.name(class="form-control", placeholder="Contoh: Rumah
+                    Mewah di Panakkukang") }} {% if form.name.errors %}
+                    <div class="text-danger small">
+                      {{ form.name.errors[0] }}
+                    </div>
+                    {% endif %}
+                  </div>
+                </div>
 
-          <div class="col-md-6">
-            <div class="mb-3">
-              {{ form.location.label(class="form-label") }} {{
-              form.location(class="form-control", placeholder="Contoh:
-              Panakkukang, Makassar") }} {% if form.location.errors %}
-              <div class="text-danger">{{ form.location.errors[0] }}</div>
-              {% endif %}
-            </div>
-          </div>
-        </div>
-
-        <div class="mb-3">
-          {{ form.price.label(class="form-label") }}
-          <div class="input-group">
-            <span class="input-group-text">Rp</span>
-            {{ form.price(class="form-control", placeholder="Contoh:
-            1500000000") }}
-          </div>
-          {% if form.price.errors %}
-          <div class="text-danger">{{ form.price.errors[0] }}</div>
-          {% endif %}
-        </div>
-
-        <div class="mb-3">
-          {{ form.description.label(class="form-label") }} {{
-          form.description(class="form-control", rows="3",
-          placeholder="Deskripsi property...") }}
-        </div>
-
-        <div class="mb-3">
-          {{ form.photos.label(class="form-label") }} {{
-          form.photos(class="form-control",
-          placeholder="https://example.com/foto1.jpg,
-          https://example.com/foto2.jpg") }}
-          <small class="text-muted">Pisahkan URL foto dengan koma</small>
-        </div>
-
-        <div class="alert alert-info mb-3">
-          <i class="bi bi-info-circle"></i>
-          <small
-            >Filter dinamis: Semua filter yang Anda buat di halaman "Kelola
-            Filter" akan otomatis muncul di sini.</small
-          >
-        </div>
-
-        <!-- Dynamic Attributes Section -->
-        {% if attribute_types %}
-        <div class="card mt-4">
-          <div class="card-header bg-light">
-            <h5 class="mb-0"><i class="bi bi-tags"></i> Atribut Tambahan</h5>
-          </div>
-          <div class="card-body">
-            {% for attr_type in attribute_types %}
-            <div class="mb-3">
-              <label class="form-label">{{ attr_type.display_name }}</label>
-
-              {% if attr_type.input_type == 'select' %}
-              <select name="attr_{{ attr_type.name }}" class="form-select">
-                <option value="">Pilih...</option>
-                {% for option in attr_type.get_options_list() %}
-                <option value="{{ option }}">{{ option }}</option>
-                {% endfor %}
-              </select>
-
-              {% elif attr_type.input_type == 'checkbox' %}
-              <div class="form-check">
-                <input
-                  class="form-check-input"
-                  type="checkbox"
-                  name="attr_{{ attr_type.name }}"
-                  id="attr_{{ attr_type.name }}"
-                />
-                <label class="form-check-label" for="attr_{{ attr_type.name }}">
-                  Ya
-                </label>
-              </div>
-
-              {% elif attr_type.input_type == 'range' %}
-              <div class="mb-3">
-                <label class="form-label">{{ attr_type.display_name }}</label>
-                <input
-                  type="range"
-                  name="attr_{{ attr_type.name }}"
-                  class="form-range"
-                  min="0"
-                  max="10"
-                  step="1"
-                  value="5"
-                  oninput="updateRangeValue(this)"
-                />
-                <div class="d-flex justify-content-between">
-                  <small>0 (Rendah)</small>
-                  <small id="rangeValue_{{ attr_type.name }}">5</small>
-                  <small>10 (Tinggi)</small>
+                <div class="col-md-6">
+                  <div class="mb-3">
+                    {{ form.location.label(class="form-label") }} {{
+                    form.location(class="form-control", placeholder="Contoh:
+                    Panakkukang, Makassar") }} {% if form.location.errors %}
+                    <div class="text-danger small">
+                      {{ form.location.errors[0] }}
+                    </div>
+                    {% endif %}
+                  </div>
                 </div>
               </div>
 
-              <script>
-                function updateRangeValue(slider) {
-                  document.getElementById(
-                    "rangeValue_{{ attr_type.name }}"
-                  ).textContent = slider.value;
-                }
-              </script>
+              <div class="mb-3">
+                {{ form.price.label(class="form-label") }}
+                <div class="input-group">
+                  <span class="input-group-text">Rp</span>
+                  {{ form.price(class="form-control", placeholder="1500000000")
+                  }}
+                </div>
+                {% if form.price.errors %}
+                <div class="text-danger small">{{ form.price.errors[0] }}</div>
+                {% endif %}
+              </div>
 
-              {% else %}
-              <input
-                type="text"
-                name="attr_{{ attr_type.name }}"
-                class="form-control"
-                placeholder="Masukkan nilai..."
-              />
-              {% endif %}
+              <div class="mb-3">
+                {{ form.description.label(class="form-label") }} {{
+                form.description(class="form-control", rows="3",
+                placeholder="Deskripsi property...") }}
+              </div>
+
+              <div class="mb-3">
+                {{ form.photos.label(class="form-label") }} {{
+                form.photos(class="form-control",
+                placeholder="https://example.com/foto1.jpg,
+                https://example.com/foto2.jpg") }}
+                <small class="text-muted"
+                  >Pisahkan URL foto dengan koma. Kosongkan jika belum ada
+                  foto.</small
+                >
+              </div>
             </div>
-            {% endfor %}
           </div>
         </div>
-        {% endif %}
 
-        <div class="mt-4">
-          <button type="submit" class="btn btn-primary">
-            <i class="bi bi-save"></i> Simpan Property
-          </button>
-          <a
-            href="{{ url_for('main.list_properties') }}"
+        <!-- Step 2: Dynamic Attributes -->
+        <div class="wizard-step" id="step2">
+          <div class="card">
+            <div class="card-header bg-primary text-white">
+              <h5 class="mb-0"><i class="bi bi-tags"></i> Atribut Tambahan</h5>
+            </div>
+            <div class="card-body">
+              {% if attribute_types %}
+              <div class="alert alert-info">
+                <i class="bi bi-info-circle"></i>
+                <small
+                  >Semua filter yang Anda buat di halaman "Kelola Filter" akan
+                  otomatis muncul di sini.</small
+                >
+              </div>
+
+              <div class="row">
+                {% for attr_type in attribute_types %}
+                <div class="col-md-6 mb-3">
+                  <label class="form-label">{{ attr_type.display_name }}</label>
+
+                  {% if attr_type.input_type == 'select' %}
+                  <select name="attr_{{ attr_type.name }}" class="form-select">
+                    <option value="">Pilih...</option>
+                    {% for option in attr_type.get_options_list() %}
+                    <option value="{{ option }}">{{ option }}</option>
+                    {% endfor %}
+                  </select>
+
+                  {% elif attr_type.input_type == 'checkbox' %}
+                  <div class="form-check form-switch">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      name="attr_{{ attr_type.name }}"
+                      id="attr_{{ attr_type.name }}"
+                      role="switch"
+                    />
+                    <label
+                      class="form-check-label"
+                      for="attr_{{ attr_type.name }}"
+                      >Ya</label
+                    >
+                  </div>
+
+                  {% elif attr_type.input_type == 'range' %}
+                  <div class="mb-3">
+                    <input
+                      type="range"
+                      name="attr_{{ attr_type.name }}"
+                      class="form-range"
+                      min="0"
+                      max="10"
+                      step="1"
+                      value="5"
+                      oninput="updateRangeValue(this, '{{ attr_type.name }}')"
+                    />
+                    <div class="d-flex justify-content-between">
+                      <small>0 (Rendah)</small>
+                      <small id="rangeValue_{{ attr_type.name }}">5</small>
+                      <small>10 (Tinggi)</small>
+                    </div>
+                  </div>
+
+                  {% else %}
+                  <input
+                    type="text"
+                    name="attr_{{ attr_type.name }}"
+                    class="form-control"
+                    placeholder="Masukkan nilai..."
+                  />
+                  {% endif %}
+                </div>
+                {% endfor %}
+              </div>
+              {% else %}
+              <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle"></i>
+                Belum ada filter yang dibuat. Anda bisa tambah filter di
+                <a href="{{ url_for('main.manage_attribute_types') }}"
+                  >Kelola Filter</a
+                >.
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Review -->
+        <div class="wizard-step" id="step3">
+          <div class="card">
+            <div class="card-header bg-primary text-white">
+              <h5 class="mb-0">
+                <i class="bi bi-check-circle"></i> Review Property
+              </h5>
+            </div>
+            <div class="card-body">
+              <h6>Informasi Dasar:</h6>
+              <table class="table table-sm">
+                <tr>
+                  <th width="30%">Nama:</th>
+                  <td id="review-name">-</td>
+                </tr>
+                <tr>
+                  <th>Lokasi:</th>
+                  <td id="review-location">-</td>
+                </tr>
+                <tr>
+                  <th>Harga:</th>
+                  <td id="review-price">-</td>
+                </tr>
+                <tr>
+                  <th>Deskripsi:</th>
+                  <td id="review-description">-</td>
+                </tr>
+                <tr>
+                  <th>Foto URL:</th>
+                  <td id="review-photos">-</td>
+                </tr>
+              </table>
+
+              <h6 class="mt-4">Atribut:</h6>
+              <div id="review-attributes">
+                <p class="text-muted">Tidak ada atribut yang dipilih</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Navigation Buttons -->
+        <div class="mt-4 d-flex justify-content-between">
+          <button
+            type="button"
             class="btn btn-outline-secondary"
+            id="prevBtn"
+            style="display: none"
           >
-            <i class="bi bi-x-circle"></i> Batal
-          </a>
+            <i class="bi bi-chevron-left"></i> Sebelumnya
+          </button>
+          <div class="ms-auto">
+            <button type="button" class="btn btn-primary" id="nextBtn">
+              Selanjutnya <i class="bi bi-chevron-right"></i>
+            </button>
+            <button
+              type="submit"
+              class="btn btn-success"
+              id="submitBtn"
+              style="display: none"
+            >
+              <i class="bi bi-save"></i> Simpan Property
+            </button>
+          </div>
         </div>
       </form>
     </div>
   </div>
 </div>
+{% endblock %} {% block scripts %}
+<script>
+  // Form Wizard Logic
+  let currentStep = 1;
+  const totalSteps = 3;
+
+  function updateStepIndicator() {
+    // Update step numbers
+    document.querySelectorAll(".step").forEach((step) => {
+      const stepNum = parseInt(step.dataset.step);
+      if (stepNum === currentStep) {
+        step.classList.add("active");
+      } else {
+        step.classList.remove("active");
+      }
+    });
+
+    // Show/hide steps
+    document.querySelectorAll(".wizard-step").forEach((step) => {
+      const stepId = step.id;
+      const stepNum = parseInt(stepId.replace("step", ""));
+
+      if (stepNum === currentStep) {
+        step.classList.add("active");
+      } else {
+        step.classList.remove("active");
+      }
+    });
+
+    // Update buttons
+    if (currentStep === 1) {
+      document.getElementById("prevBtn").style.display = "none";
+      document.getElementById("nextBtn").style.display = "inline-block";
+      document.getElementById("submitBtn").style.display = "none";
+    } else if (currentStep === totalSteps) {
+      document.getElementById("prevBtn").style.display = "inline-block";
+      document.getElementById("nextBtn").style.display = "none";
+      document.getElementById("submitBtn").style.display = "inline-block";
+      updateReview(); // Update review data
+    } else {
+      document.getElementById("prevBtn").style.display = "inline-block";
+      document.getElementById("nextBtn").style.display = "inline-block";
+      document.getElementById("submitBtn").style.display = "none";
+    }
+  }
+
+  function validateStep(step) {
+    if (step === 1) {
+      // Validate basic info
+      const name = document.getElementById("name").value.trim();
+      const location = document.getElementById("location").value.trim();
+      const price = document.getElementById("price").value.trim();
+
+      if (!name) {
+        alert("Nama property harus diisi");
+        return false;
+      }
+
+      if (!location) {
+        alert("Lokasi harus diisi");
+        return false;
+      }
+
+      if (!price || isNaN(parseFloat(price))) {
+        alert("Harga harus berupa angka");
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  function updateReview() {
+    // Basic info
+    document.getElementById("review-name").textContent =
+      document.getElementById("name").value || "-";
+
+    document.getElementById("review-location").textContent =
+      document.getElementById("location").value || "-";
+
+    const price = document.getElementById("price").value;
+    if (price) {
+      const formattedPrice = new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: "IDR",
+        minimumFractionDigits: 0,
+      }).format(price);
+      document.getElementById("review-price").textContent = formattedPrice;
+    } else {
+      document.getElementById("review-price").textContent = "-";
+    }
+
+    document.getElementById("review-description").textContent =
+      document.getElementById("description").value || "-";
+
+    document.getElementById("review-photos").textContent =
+      document.getElementById("photos").value || "-";
+
+    // Attributes
+    const attributeContainer = document.getElementById("review-attributes");
+    attributeContainer.innerHTML = "";
+
+    // Get all dynamic attribute inputs
+    const attributeInputs = document.querySelectorAll('[name^="attr_"]');
+    let hasAttributes = false;
+
+    attributeInputs.forEach((input) => {
+      const attrName = input.name.replace("attr_", "");
+      let value = "";
+
+      if (input.type === "checkbox") {
+        value = input.checked ? "Ya" : "Tidak";
+      } else if (input.type === "range") {
+        value = input.value;
+      } else {
+        value = input.value || "";
+      }
+
+      if (value && value !== "Tidak") {
+        hasAttributes = true;
+        const div = document.createElement("div");
+        div.className = "mb-1";
+        div.innerHTML = `<strong>${attrName}:</strong> ${value}`;
+        attributeContainer.appendChild(div);
+      }
+    });
+
+    if (!hasAttributes) {
+      attributeContainer.innerHTML =
+        '<p class="text-muted">Tidak ada atribut yang dipilih</p>';
+    }
+  }
+
+  function updateRangeValue(slider, attrName) {
+    document.getElementById(`rangeValue_${attrName}`).textContent =
+      slider.value;
+  }
+
+  // Event Listeners
+  document.getElementById("prevBtn").addEventListener("click", function () {
+    if (currentStep > 1) {
+      currentStep--;
+      updateStepIndicator();
+    }
+  });
+
+  document.getElementById("nextBtn").addEventListener("click", function () {
+    if (validateStep(currentStep)) {
+      if (currentStep < totalSteps) {
+        currentStep++;
+        updateStepIndicator();
+      }
+    }
+  });
+
+  // Initialize
+  updateStepIndicator();
+</script>
 {% endblock %}

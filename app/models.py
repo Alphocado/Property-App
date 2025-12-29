@@ -20,7 +20,6 @@ class Property(db.Model):
     description = db.Column(db.Text)
     photos = db.Column(db.Text, default='[]')  # JSON string of photo URLs
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    # REMOVED: updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
     attributes = db.relationship('PropertyAttribute', backref='property', 
@@ -63,7 +62,6 @@ class AttributeType(db.Model):
     input_type = db.Column(db.String(20), default='select')  # select, text, checkbox, range
     options = db.Column(db.Text, default='[]')  # JSON string for select options
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    # REMOVED: updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relationships
     property_attributes = db.relationship('PropertyAttribute', backref='attribute_type', 

@@ -78,15 +78,6 @@ endblock %} {% block content %}
         </p>
 
         <!-- Search Box with Active Filters Badge -->
-        <div class="mb-3">
-          <div
-            id="activeFiltersBadge"
-            class="d-flex flex-wrap gap-2 mb-2"
-            style="display: none !important"
-          >
-            <!-- Active filters will appear here -->
-          </div>
-        </div>
 
         <form
           action="{{ url_for('main.search_results') }}"
