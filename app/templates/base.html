@@ -65,6 +65,14 @@
                 <i class="bi bi-tags"></i> Kelola Filter
               </a>
             </li>
+            <li class="nav-item">
+              <a
+                class="nav-link"
+                href="{{ url_for('main.performance_dashboard') }}"
+              >
+                <i class="bi bi-speedometer2"></i> Performance
+              </a>
+            </li>
           </ul>
 
           <!-- Right-side buttons -->
@@ -124,6 +132,12 @@
         >
           <i class="bi bi-filter"></i>
         </a>
+        <a
+          href="{{ url_for('main.performance_dashboard') }}"
+          class="btn btn-outline-primary"
+        >
+          <i class="bi bi-speedometer2"></i>
+        </a>
       </div>
     </div>
     <div class="offline-indicator" style="display: none">
@@ -140,10 +154,11 @@
         ></button>
       </div>
     </div>
-
+    {% block scripts %}
     <script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/axios.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/sweetalert2.min.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/base.js') }}"></script>
+    {% endblock %}
   </body>
 </html>

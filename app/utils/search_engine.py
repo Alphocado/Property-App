@@ -8,7 +8,7 @@ import Levenshtein
 from typing import Dict, List, Tuple, Optional, Callable, Any
 from app.models import db, Property, AttributeType, PropertyAttribute, SearchHistory, ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
 from .scoring_engine import IntelligentScoringEngine
-
+from .cache import search_cache
 
 class SmartSearchEngine:
     def __init__(self):
@@ -1184,14 +1184,46 @@ class SmartSearchEngine:
     # ============================================
     
     def search(self, query: str, limit: int = 50) -> Dict:
-        """Search dengan intelligent scoring"""
+        """Search dengan intelligent scoring DAN cache fix"""
         start_time = datetime.now()
+        
+        # Generate cache key yang konsisten
+        cache_key = f"search:{hashlib.md5(query.strip().lower().encode()).hexdigest()}:{limit}"
+        
+        # Cek cache dulu
+        cached_result = search_cache.get_search_result(query, limit)
+        
+        if cached_result and isinstance(cached_result, dict):
+            print(f"[CACHE HIT] Search: {query}")
+            cached_result['cached'] = True
+            cached_result['search_time_ms'] = (datetime.now() - start_time).total_seconds() * 1000
+            return cached_result
+        
+        print(f"[CACHE MISS] Search: {query}")
         
         try:
             if not query or not query.strip():
                 return self._get_learning_based_recommendations(query, start_time)
             
             parsed = self.parse_natural_language(query)
+            
+            page = 1
+            per_page = 100  # Limit untuk search result awal
+            
+            base_query = Property.query
+            
+            if parsed.get('filters', {}).get('location'):
+                location = parsed['filters']['location']
+                base_query = base_query.filter(Property.location.ilike(f'%{location}%'))
+            
+            total_count = base_query.count()
+
+            # Jika terlalu banyak, batasi
+            if total_count > 1000:
+                # Untuk performance, limit ke 1000 pertama
+                properties = base_query.limit(1000).all()
+            else:
+                properties = base_query.all()
             
             # Debug info
             if 'pattern_name' in parsed:
@@ -1253,19 +1285,40 @@ class SmartSearchEngine:
             # Log search
             self._log_search(query, len(scored_results))
             
-            return {
+            result = {
                 'query': query,
                 'parsed_query': parsed,
                 'results': [r['property'] for r in scored_results],
                 'scored_results': scored_results,
                 'total_results': len(scored_results),
+                'total_in_database': total_count,
                 'search_time_ms': (datetime.now() - start_time).total_seconds() * 1000,
                 'success': True,
-                'message': f"Ditemukan {len(scored_results)} properti yang relevan"
+                'message': f"Ditemukan {len(scored_results)} properti dari total {total_count}",
+                'cached': False
             }
+            
+            # SIMPAN KE CACHE - fix bug
+            if scored_results and len(scored_results) > 0:
+                # Create cache-safe version (tanpa SQLAlchemy objects)
+                cacheable_result = {
+                    'query': query,
+                    'parsed_query': parsed,
+                    'total_results': len(scored_results),
+                    'total_in_database': total_count,
+                    'success': True,
+                    'message': f"Ditemukan {len(scored_results)} properti dari total {total_count}",
+                    'cached': False,  # Ini akan jadi True saat di-retrieve dari cache
+                    'search_time_ms': result['search_time_ms']
+                }
+                search_cache.set_search_result(query, cacheable_result, limit)
+            
+            return result
             
         except Exception as e:
             print(f"Search error: {e}")
+            import traceback
+            traceback.print_exc()
             return self._create_error_result(query, e, start_time)
     
     def _is_relevant(self, property, filters: Dict, query: str, pattern_name: str = None) -> bool:

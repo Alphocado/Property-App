@@ -95,6 +95,67 @@ Makassar{% endblock %} {% block content %}
     <i class="bi bi-plus-circle"></i> Tambah Property Pertama
   </a>
 </div>
+{% if pagination and pagination.pages > 1 %}
+<nav aria-label="Page navigation" class="mt-4">
+  <ul class="pagination justify-content-center">
+    {% if pagination.has_prev %}
+    <li class="page-item">
+      <a
+        class="page-link"
+        href="{{ url_for('main.list_properties', page=pagination.prev_num) }}"
+      >
+        <i class="bi bi-chevron-left"></i> Sebelumnya
+      </a>
+    </li>
+    {% else %}
+    <li class="page-item disabled">
+      <span class="page-link"
+        ><i class="bi bi-chevron-left"></i> Sebelumnya</span
+      >
+    </li>
+    {% endif %} {% for page_num in pagination.iter_pages(left_edge=2,
+    right_edge=2, left_current=2, right_current=2) %} {% if page_num %} {% if
+    page_num == pagination.page %}
+    <li class="page-item active">
+      <span class="page-link">{{ page_num }}</span>
+    </li>
+    {% else %}
+    <li class="page-item">
+      <a
+        class="page-link"
+        href="{{ url_for('main.list_properties', page=page_num) }}"
+        >{{ page_num }}</a
+      >
+    </li>
+    {% endif %} {% else %}
+    <li class="page-item disabled">
+      <span class="page-link">...</span>
+    </li>
+    {% endif %} {% endfor %} {% if pagination.has_next %}
+    <li class="page-item">
+      <a
+        class="page-link"
+        href="{{ url_for('main.list_properties', page=pagination.next_num) }}"
+      >
+        Selanjutnya <i class="bi bi-chevron-right"></i>
+      </a>
+    </li>
+    {% else %}
+    <li class="page-item disabled">
+      <span class="page-link"
+        >Selanjutnya <i class="bi bi-chevron-right"></i
+      ></span>
+    </li>
+    {% endif %}
+  </ul>
+</nav>
+
+<div class="text-center text-muted mt-2">
+  <small
+    >Halaman {{ pagination.page }} dari {{ pagination.pages }} (Total: {{
+    pagination.total }} property)</small
+  >
+</div>
 {% endif %}
 <script src="{{ url_for('static', filename='js/list.js') }}"></script>
 {% endblock %}

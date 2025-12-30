@@ -784,3 +784,45 @@ body.offline .btn-primary:not([disabled]) {
   background-color: rgba(13, 110, 253, 0.2);
   color: inherit;
 }
+
+.lazy-image {
+  background-color: #f8f9fa;
+  background-image: linear-gradient(
+    90deg,
+    #f8f9fa 0%,
+    #e9ecef 50%,
+    #f8f9fa 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+img[loading="lazy"] {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+img[loading="lazy"].loaded {
+  opacity: 1;
+}
+
+/* Pagination optimization untuk mobile */
+.page-item .page-link {
+  min-width: 44px; /* Touch target size */
+  text-align: center;
+}
+
+@media (max-width: 576px) {
+  .page-item:not(.active):not(:first-child):not(:last-child) {
+    display: none; /* Sembunyikan angka halaman di mobile */
+  }
+}
