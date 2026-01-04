@@ -38,7 +38,7 @@
         <div class="mt-3">
           <small class="text-muted">
             Ditemukan {{ search_result.total_results }} hasil ({{
-            "%.2f"|format(search_result.search_time_ms) }}ms)
+            "%.2f"|format(search_result.search_time_ms|default(0)) }}ms)
           </small>
 
           {% if search_result.parsed_query and

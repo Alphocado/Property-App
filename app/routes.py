@@ -720,53 +720,59 @@ def search_results():
             total_pages = max(1, (total_results + per_page - 1) // per_page)
             
             return render_template('search/results.html',
-                                 query=query,
-                                 results=paginated_results,
-                                 scored_results=paginated_scored_results,
-                                 active_filters=filters,
-                                 available_filters=categorized_filters,
-                                 search_result={
-                                     'success': True,
-                                     'parsed_query': search_result.get('parsed_query', {}),
-                                     'total_results': total_results,
-                                     'search_time_ms': search_result.get('search_time_ms', 0),
-                                     'error': None,
-                                     'message': search_result.get('message', 
-                                         f'Ditemukan {total_results} properti' + 
-                                         (' berdasarkan filter' if filters else ''))
-                                 },
-                                 page=page,
-                                 total_pages=total_pages)
-                                 
+                                query=query,
+                                results=paginated_results,
+                                scored_results=paginated_scored_results,
+                                active_filters=filters,
+                                available_filters=categorized_filters,
+                                search_result={
+                                    'success': True,
+                                    'parsed_query': search_result.get('parsed_query', {}),
+                                    'total_results': total_results,
+                                    'search_time_ms': search_result.get('search_time_ms', 0),
+                                    'error': None,
+                                    'message': search_result.get('message', 
+                                        f'Ditemukan {total_results} properti' + 
+                                        (' berdasarkan filter' if filters else ''))
+                                },
+                                page=page,
+                                total_pages=total_pages)
+                                
         except Exception as e:
             print(f"Search error: {e}")
             import traceback
             traceback.print_exc()
             
             return render_template('search/results.html',
-                                 query=query,
-                                 results=[],
-                                 scored_results=[],
-                                 active_filters=filters,
-                                 available_filters=categorized_filters,
-                                 search_result={
-                                     'success': False,
-                                     'error': str(e),
-                                     'total_results': 0
-                                 },
-                                 page=page,
-                                 total_pages=1)
+                                query=query,
+                                results=[],
+                                scored_results=[],
+                                active_filters=filters,
+                                available_filters=categorized_filters,
+                                search_result={
+                                    'success': False,
+                                    'error': str(e),
+                                    'total_results': 0
+                                },
+                                page=page,
+                                total_pages=1)
     
     # If no query and no filters, show empty search
     return render_template('search/results.html',
-                         query='',
-                         results=[],
-                         scored_results=[],
-                         active_filters={},
-                         available_filters=categorized_filters,
-                         search_result={'success': True, 'total_results': 0},
-                         page=1,
-                         total_pages=1)
+                        query='',
+                        results=[],
+                        scored_results=[],
+                        active_filters={},
+                        available_filters=categorized_filters,
+                        search_result={
+                            'success': True, 
+                            'total_results': 0,
+                            'search_time_ms': 0,  # Add this
+                            'parsed_query': None,  # Add this
+                            'error': None  # Optional, but good for consistency
+                        },
+                        page=1,
+                        total_pages=1)
 
 @bp.route('/api/search/suggest', methods=['GET'])
 def search_suggestions():
