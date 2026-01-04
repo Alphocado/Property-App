@@ -13,13 +13,8 @@ from .utils.filter_generator import filter_generator
 import json as json_module
 from datetime import datetime
 from sqlalchemy.orm import joinedload
-
-# from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, json as json_module
-# from . import db
-# from .models import Property, AttributeType, PropertyAttribute, SearchSynonym, SearchHistory, ClickHistory, SearchPattern, LearnedSynonym, PropertyPopularity
-# from .forms import PropertyForm, AttributeTypeForm, EditAttributeTypeForm, create_dynamic_property_form
-# from .utils.search_engine import SmartSearchEngine
-# import json
+from flask_login import login_user, logout_user, login_required, current_user
+from werkzeug.security import check_password_hash
 
 bp = Blueprint('main', __name__)
 
@@ -46,7 +41,35 @@ def index():
                              attribute_types_count=0,
                              recent_properties=[])
 
+@bp.route('/login', methods=['GET', 'POST'])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for('main.index'))
+    
+    if request.method == 'POST':
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        user = User.query.filter_by(username=username).first()
+        
+        if user and user.check_password(password):
+            login_user(user)
+            flash('Login berhasil!', 'success')
+            return redirect(url_for('main.index'))
+        else:
+            flash('Username atau password salah', 'danger')
+    
+    return render_template('login.html')
+
+@bp.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    flash('Anda telah logout', 'info')
+    return redirect(url_for('main.login'))
+
 @bp.route('/properties')
+@login_required
 def list_properties():
     """List semua property DENGAN EAGER LOADING"""
     try:
@@ -70,6 +93,7 @@ def list_properties():
                                pagination=None)
 
 @bp.route('/api/properties', methods=['GET'])
+@login_required
 def get_properties():
     """API endpoint untuk mendapatkan semua properti"""
     try:
@@ -88,6 +112,7 @@ def get_properties():
         return jsonify({'error': str(e)}), 500
 
 @bp.route('/api/attribute-types', methods=['GET'])
+@login_required
 def get_attribute_types():
     """API endpoint untuk mendapatkan semua attribute types"""
     try:
@@ -106,6 +131,7 @@ def get_attribute_types():
         return jsonify({'error': str(e)}), 500
 
 @bp.route('/api/attribute-types', methods=['POST'])
+@login_required
 def create_attribute_type():
     """API endpoint untuk membuat attribute type baru"""
     try:
@@ -159,6 +185,7 @@ def create_attribute_type():
         return jsonify({'error': str(e)}), 500
 
 @bp.route('/properties/add', methods=['GET', 'POST'])
+@login_required
 def add_property():
     """Tambah property baru"""
     try:
@@ -230,6 +257,7 @@ def add_property():
 
 
 @bp.route('/properties/<int:id>')
+@login_required
 def property_detail(id):
     """Detail property dengan tracking dari search"""
     try:
@@ -271,6 +299,7 @@ def property_detail(id):
 
 
 @bp.route('/properties/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
 def edit_property(id):
     """Edit property"""
     try:
@@ -396,6 +425,7 @@ def edit_property(id):
 
 
 @bp.route('/properties/<int:id>/delete')
+@login_required
 def delete_property(id):
     """Hapus property"""
     try:
@@ -418,6 +448,7 @@ def delete_property(id):
 
 
 @bp.route('/attribute-types')
+@login_required
 def manage_attribute_types():
     """Kelola attribute types"""
     try:
@@ -429,6 +460,7 @@ def manage_attribute_types():
 
 
 @bp.route('/attribute-types/add', methods=['POST'])
+@login_required
 def add_attribute_type():
     """Tambah attribute type baru"""
     try:
@@ -486,6 +518,7 @@ def add_attribute_type():
 
 
 @bp.route('/attribute-types/<int:id>/delete')
+@login_required
 def delete_attribute_type(id):
     """Hapus attribute type"""
     try:
@@ -508,6 +541,7 @@ def delete_attribute_type(id):
 
 
 @bp.route('/attribute-types/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
 def edit_attribute_type(id):
     """Edit attribute type"""
     try:
@@ -566,6 +600,7 @@ def edit_attribute_type(id):
 
 
 @bp.route('/attribute-types/<int:id>/json')
+@login_required
 def get_attribute_type_json(id):
     """API endpoint untuk mendapatkan data attribute type dalam JSON"""
     try:
@@ -587,11 +622,13 @@ def get_attribute_type_json(id):
 
 
 @bp.route('/search')
+@login_required
 def search_property():
     """Halaman search utama dengan AI"""
     return render_template('search/search.html')
 
 @bp.route('/search/results', methods=['GET'])
+@login_required
 def search_results():
     """Halaman hasil pencarian"""
     query = request.args.get('q', '').strip()
@@ -775,6 +812,7 @@ def search_results():
                         total_pages=1)
 
 @bp.route('/api/search/suggest', methods=['GET'])
+@login_required
 def search_suggestions():
     """API endpoint untuk autocomplete suggestions"""
     try:
@@ -797,6 +835,7 @@ def search_suggestions():
                        'error': str(e)})
 
 @bp.route('/api/search/filters', methods=['GET'])
+@login_required
 def get_search_filters():
     """API endpoint untuk mendapatkan filter dinamis"""
     try:
@@ -814,6 +853,7 @@ def get_search_filters():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/search/debug', methods=['GET'])
+@login_required
 def search_debug():
     """Debug endpoint untuk melihat parsing query"""
     try:
@@ -839,6 +879,7 @@ def search_debug():
 
 
 @bp.route('/api/search/click', methods=['POST'])
+@login_required
 def record_search_click():
     """API endpoint untuk mencatat klik pada properti dari hasil search"""
     try:
@@ -879,6 +920,7 @@ def record_search_click():
 
 
 @bp.route('/api/search/learning/stats', methods=['GET'])
+@login_required
 def get_learning_stats():
     """API endpoint untuk melihat statistik pembelajaran"""
     try:
@@ -949,6 +991,7 @@ def get_learning_stats():
 
 # Route untuk testing
 @bp.route('/test/db')
+@login_required
 def test_db():
   """Debug endpoint untuk testing database"""
   try:
@@ -973,6 +1016,7 @@ def test_db():
 
 # Route untuk menambahkan sample data
 @bp.route('/test/seed')
+@login_required
 def seed_data():
   import json
 
@@ -1380,6 +1424,7 @@ def seed_data():
   return jsonify({'message': 'Sample data (perumahan + atribut lengkap) added successfully!'})
 
 @bp.route('/test/search')
+@login_required
 def test_search_debug():
     """Debug endpoint untuk testing search"""
     try:
@@ -1483,6 +1528,7 @@ def internal_error(error):
 # ============================================
 
 @bp.route('/api/properties/search/advanced', methods=['POST'])
+@login_required
 def advanced_search():
     """Advanced search dengan multiple filters"""
     try:
@@ -1529,6 +1575,7 @@ def advanced_search():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/properties/<int:id>/attributes', methods=['GET'])
+@login_required
 def get_property_attributes_api(id):
     """API untuk mendapatkan semua atribut properti"""
     try:
@@ -1564,6 +1611,7 @@ def get_property_attributes_api(id):
 
 
 @bp.route('/api/export/properties/csv')
+@login_required
 def export_properties_csv():
     """Export properties ke CSV"""
     try:
@@ -1614,6 +1662,7 @@ def export_properties_csv():
 
 
 @bp.route('/health')
+@login_required
 def health_check():
     """Health check endpoint untuk monitoring"""
     try:
@@ -1634,6 +1683,7 @@ def health_check():
         }), 500
 
 @bp.route('/offline.html')
+@login_required
 def offline_page():
     """Offline fallback page"""
     return render_template('offline.html')
@@ -1643,11 +1693,13 @@ def offline_page():
 # ============================================
 
 @bp.route('/perf/dashboard')
+@login_required
 def performance_dashboard():
     """Performance dashboard UI"""
     return render_template('perf/dashboard.html')
 
 @bp.route('/api/perf/current')
+@login_required
 def get_current_performance():
     """API untuk mendapatkan current performance metrics"""
     try:
@@ -1691,6 +1743,7 @@ def get_current_performance():
         })
 
 @bp.route('/api/perf/stats')
+@login_required
 def get_performance_stats():
     """API untuk mendapatkan performance trends"""
     try:
@@ -1724,6 +1777,7 @@ def get_performance_stats():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/perf/db-stats')
+@login_required
 def get_database_stats():
     """API untuk mendapatkan database statistics"""
     try:
@@ -1748,6 +1802,7 @@ def get_database_stats():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/perf/cache-stats')
+@login_required
 def get_cache_stats():
     """API untuk mendapatkan cache statistics"""
     try:
@@ -1768,6 +1823,7 @@ def get_cache_stats():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/perf/benchmark/search')
+@login_required
 def run_search_benchmark():
     """API untuk menjalankan search benchmark"""
     try:
@@ -1823,6 +1879,7 @@ def run_search_benchmark():
         })
 
 @bp.route('/api/perf/benchmark/pageload')
+@login_required
 def run_pageload_benchmark():
     """API untuk menjalankan page load benchmark"""
     try:
@@ -1861,6 +1918,7 @@ def run_pageload_benchmark():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/perf/benchmark/memory')
+@login_required
 def run_memory_benchmark():
     """API untuk menjalankan memory usage benchmark"""
     try:
@@ -1895,6 +1953,7 @@ def run_memory_benchmark():
         })
 
 @bp.route('/api/perf/set-baseline', methods=['POST'])
+@login_required
 def set_performance_baseline():
     """API untuk set current performance sebagai baseline baru"""
     try:
@@ -1914,6 +1973,7 @@ def set_performance_baseline():
 
 # TAMBAHKAN route untuk manual cleanup
 @bp.route('/api/perf/cleanup', methods=['POST'])
+@login_required
 def cleanup_memory_route():
     """API untuk cleanup memory manual"""
     try:
@@ -1941,6 +2001,7 @@ def cleanup_memory_route():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/cache/debug')
+@login_required
 def cache_debug():
     """Debug endpoint untuk cache"""
     try:
